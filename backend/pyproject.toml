@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "briefready-api"
+version = "0.1.0"
+description = "BriefReady API"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi==0.165.1",
+  "uvicorn==0.55.0",
+  "sqlalchemy==2.1.10",
+  "alembic==1.20.1",
+  "psycopg[binary]==3.3.9",
+  "langgraph==1.2.25",
+  "langgraph-checkpoint-postgres==3.2.1",
+  "google-genai==3.7.0",
+  "jinja2==3.1.6",
+  "weasyprint==70.0",
+  "httpx==0.29.0",
+  "python-dotenv==1.2.4",
+  "networkx==3.6.1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==9.2.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"briefready.domain" = ["*.json"]
+"briefready.templates" = ["*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+

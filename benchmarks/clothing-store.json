@@ -1,0 +1,21 @@
+{
+  "request": "So I have a shop where I sell my custom made cultural clothes that are not Eastern culture and women in that style and that explicitly made by hand and I want to make this website to spread my business and let people know that this type of unique clothes can exist and actually are not expensive.",
+  "answers": [
+    {
+      "rule_id": "site_pages",
+      "answer": "I’d like a homepage that introduces our brand and the story behind the handmade cultural clothing, a shop or collection page where people can browse the different clothes, and individual product pages with photos, prices, sizes and details about how each piece is made. I’d also like an About Us page explaining the culture and craftsmanship behind the designs, a size guide, and a Contact page. Since I want people to buy directly from the website, we’ll also need a cart and checkout. A small section for new collections or featured pieces on the homepage would also be useful."
+    },
+    {
+      "rule_id": "payment_method",
+      "answer": "Customers should be able to pay online using UPI, debit or credit cards, and net banking. I’d also like to offer Cash on Delivery for customers in India if possible. The total amount, including any delivery charges, should be clearly shown before they confirm the order."
+    },
+    {
+      "rule_id": "inventory_source",
+      "answer": "Since most of our clothes are handmade and some designs are available only in limited quantities, I want the stock to be tracked for each design, size and colour separately. The website should only allow customers to order something that is actually available. Once an order is placed, that piece should be reserved or removed from the available stock so two customers cannot buy the same item. I should also be able to update the stock myself when we make new pieces or add a new collection."
+    },
+    {
+      "rule_id": "refund_policy",
+      "answer": "For normal ready-made items, customers should be able to cancel before the order has been shipped and get a refund. Since some of our pieces are handmade specifically for the customer or customised in size or design, I don’t want those orders to be cancelled once we have started making them. For returns, I’d like to accept unused standard items within 7 days of delivery if they are in their original condition, but customised pieces should generally not be returnable unless there is a defect or we made a mistake with the order."
+    }
+  ]
+}

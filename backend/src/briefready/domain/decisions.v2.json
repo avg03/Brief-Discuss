@@ -1,0 +1,115 @@
+{
+  "version": 2,
+  "decisions": [
+    {
+      "id": "site_pages",
+      "prompt": "Which pages or sections should the website include?",
+      "form": {"kind": "long_text", "help_text": "List the pages you know you need. It is fine to say you are unsure about the rest.", "visual_key": "site_structure"},
+      "owner": "client",
+      "priority": 80,
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "content_owner",
+      "prompt": "Who will provide the text, images, and product or service details?",
+      "form": {"kind": "single_choice", "options": ["I will provide them", "The freelancer will create them", "We will share this work"], "allow_other": true, "help_text": "This decides who must prepare content before launch.", "visual_key": "content_responsibility"},
+      "owner": "client",
+      "priority": 75,
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "hosting_owner",
+      "prompt": "Who will arrange the domain name and hosting?",
+      "form": {"kind": "single_choice", "options": ["I already have both", "I will arrange them", "The freelancer should arrange them", "We need to decide together"], "allow_other": true, "help_text": "The domain is the website address; hosting is where the website runs."},
+      "owner": "joint",
+      "priority": 55,
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "timeline",
+      "prompt": "Is there a target launch date or event that affects the schedule?",
+      "form": {"kind": "long_text", "help_text": "Give a date or event if one exists. Do not invent a deadline if it is undecided."},
+      "owner": "client",
+      "priority": 50,
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "ordering_method",
+      "prompt": "How should customers place an order: on the site, by WhatsApp, or another way?",
+      "form": {"kind": "single_choice", "options": ["On-site checkout", "WhatsApp only", "Another way"], "allow_other": true, "help_text": "On-site checkout means customers complete the order on the website. WhatsApp ordering sends the conversation to WhatsApp.", "visual_key": "ordering_methods"},
+      "owner": "client",
+      "priority": 90,
+      "requires_all": [],
+      "requires_any": ["catalog", "online_ordering", "whatsapp_ordering", "checkout"],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "payment_method",
+      "prompt": "If customers check out on the site, which payment methods must it support?",
+      "form": {"kind": "long_text", "help_text": "Name only payment methods you need. If undecided, defer this question."},
+      "owner": "client",
+      "priority": 85,
+      "requires_all": ["checkout"],
+      "requires_any": [],
+      "excludes_any": ["whatsapp_only"],
+      "after_answered": ["ordering_method"]
+    },
+    {
+      "id": "product_content",
+      "prompt": "Who will supply product names, prices, descriptions, and photos?",
+      "form": {"kind": "single_choice", "options": ["I will supply them", "The freelancer will prepare them", "We will share this work"], "allow_other": true, "help_text": "Product content must be ready before a catalog can be reviewed.", "visual_key": "content_responsibility"},
+      "owner": "client",
+      "priority": 70,
+      "requires_all": ["catalog"],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "booking_process",
+      "prompt": "What should happen after someone submits a booking request?",
+      "form": {"kind": "long_text", "help_text": "Describe who receives the request and how the customer gets confirmation."},
+      "owner": "client",
+      "priority": 72,
+      "requires_all": ["booking"],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "form_recipient",
+      "prompt": "Where should contact form enquiries be delivered?",
+      "form": {"kind": "short_text", "help_text": "A role or destination is enough; avoid entering private credentials here."},
+      "owner": "client",
+      "priority": 65,
+      "requires_all": ["contact_form"],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "launch_criteria",
+      "prompt": "What must be working before you consider the website ready to launch?",
+      "form": {"kind": "long_text", "help_text": "Describe observable outcomes, such as a test order or a working contact form."},
+      "owner": "joint",
+      "priority": 45,
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    }
+  ]
+}

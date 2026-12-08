@@ -1,0 +1,57 @@
+{
+  "request": "I run a salon with two branches and eight employees. I want a website where customers can view services, check prices, select a stylist and book appointments. My staff should manage appointments, and I should be able to update special offers.",
+  "answers": [
+    {
+      "rule_id": "launch_criteria",
+      "question": "What must be working before launch?",
+      "answer": "Customers should be able to view services and prices, select their preferred branch and stylist, book appointments and receive confirmations. Staff should manage appointments independently, and I should be able to update prices and offers. The website must work smoothly on mobile.",
+      "facts": [
+        "service_visibility",
+        "branch_selection",
+        "stylist_selection",
+        "appointments",
+        "booking_confirmation",
+        "staff_appointments",
+        "owner_prices",
+        "owner_offers",
+        "responsive"
+      ]
+    },
+    {
+      "rule_id": "data_retention",
+      "question": "How long should customer information be retained?",
+      "answer": "Customer contact details and appointment history should be retained for 12 months after their last appointment. Cancelled appointments should be retained for 30 days and general enquiries for 90 days. Customers should be able to request deletion of their personal information.",
+      "facts": [
+        "customer_retention",
+        "cancelled_retention",
+        "enquiry_retention",
+        "deletion_requests"
+      ]
+    },
+    {
+      "rule_id": "scope_exclusions",
+      "question": "Which features should be excluded?",
+      "answer": "We do not need online payments, mandatory customer accounts, product sales, loyalty programs or a separate mobile application.",
+      "facts": [
+        "exclude_payments",
+        "exclude_accounts",
+        "exclude_online_ordering",
+        "exclude_loyalty",
+        "exclude_mobile_app"
+      ]
+    },
+    {
+      "rule_id": "booking_staff_availability",
+      "question": "Who manages employee availability?",
+      "answer": "Branch managers update employee schedules, working hours and holidays. Employees can view their own schedules and request changes. The owner can manage both branches. Employees sometimes work across branches, so their schedules must not overlap.",
+      "facts": [
+        "manager_schedules",
+        "employee_schedule_access",
+        "employee_schedule_changes",
+        "owner_branches",
+        "cross_branch_work",
+        "schedule_conflicts"
+      ]
+    }
+  ]
+}

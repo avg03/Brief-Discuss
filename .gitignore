@@ -1,0 +1,66 @@
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# Python environments, caches, and packaging
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+
+# JavaScript dependencies, build output, and tooling
+node_modules/
+dist/
+build/
+.vite/
+.turbo/
+.next/
+.vercel/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Local generated output and data
+exports/
+/output/
+uploads/
+tmp/
+temp/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.sql.gz
+
+# Original art files that aren't imported by the app
+/frontend/src/assets/boutique.jpg
+/frontend/src/assets/freelancer-guide.png
+
+# Editor and operating system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+IMPLEMENTATION_PLAN.md
+decisions.md
+design-system

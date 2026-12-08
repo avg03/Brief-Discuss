@@ -1,0 +1,235 @@
+"""Owner-authenticated project endpoints."""
+
+from datetime import datetime
+from uuid import UUID
+from briefready.workflow_metrics import measure_stage
+
+from fastapi import APIRouter, Header, HTTPException, status
+from psycopg import Error as PsycopgError
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+
+from briefready.api.common import engine, hidden_access_error, owner_token
+from briefready.checkpoint import postgres_workflow
+from briefready.db import session_scope
+from briefready.models import QuestionRecord, SourceRecord
+from briefready.api.questions import QuestionResponse, _response as question_response
+from briefready.repository import ConflictError, NotFoundError
+from briefready.security import ProjectAccessDenied, require_project_owner
+from briefready.service import ProjectService
+from briefready.workflow_status import WorkflowStatus, workflow_status
+from briefready.workflow_advance import advance_project_workflow
+
+router = APIRouter(prefix="/api/projects", tags=["projects"])
+
+
+class CreateProjectRequest(BaseModel):
+    raw_request: str = Field(min_length=1, max_length=30000)
+
+
+class CreateProjectResponse(BaseModel):
+    project_id: UUID
+    source_id: UUID
+    version: int
+    owner_token: str
+
+
+class ProjectResponse(BaseModel):
+    project_id: UUID
+    status: str
+    version: int
+    secondary_rounds_used: int
+    secondary_questions_asked: int
+    secondary_stopped: bool
+    raw_request: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectStatusResponse(BaseModel):
+    project_id: UUID
+    status: str
+    version: int
+    secondary_rounds_used: int
+    secondary_questions_asked: int
+    secondary_stopped: bool
+
+
+class SubmitAnswerRequest(BaseModel):
+    raw_text: str = Field(min_length=1, max_length=30000)
+    expected_project_version: int = Field(ge=1)
+
+
+class SubmitAnswerResponse(BaseModel):
+    answer_id: UUID
+    duplicate: bool
+    workflow: WorkflowStatus | None = None
+    completed_question: QuestionResponse | None = None
+    next_question: QuestionResponse | None = None
+
+
+class AdvanceWorkflowRequest(BaseModel):
+    expected_project_version: int = Field(ge=1)
+
+
+@router.post("", response_model=CreateProjectResponse, status_code=status.HTTP_201_CREATED)
+def create_project(request: CreateProjectRequest) -> CreateProjectResponse:
+    try:
+        created = ProjectService(engine()).create_user_project(request.raw_request)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Project database is unavailable") from exc
+    return CreateProjectResponse(
+        project_id=created.project_id,
+        source_id=created.source_id,
+        version=created.version,
+        owner_token=created.owner_token,
+    )
+
+
+@router.get("/{project_id}", response_model=ProjectResponse)
+def read_project(project_id: UUID, authorization: str | None = Header(default=None)) -> ProjectResponse:
+    token = owner_token(authorization)
+    try:
+        with session_scope(engine()) as session:
+            project = require_project_owner(session, project_id, token)
+            source = session.scalar(
+                select(SourceRecord)
+                .where(SourceRecord.project_id == project_id, SourceRecord.kind == "original")
+                .order_by(SourceRecord.created_at, SourceRecord.id)
+                .limit(1)
+            )
+            if source is None:
+                raise HTTPException(status_code=409, detail="Project source is missing")
+            return ProjectResponse(
+                project_id=project.id,
+                status=project.status,
+                version=project.version,
+                secondary_rounds_used=project.secondary_rounds_used,
+                secondary_questions_asked=project.secondary_questions_asked,
+                secondary_stopped=project.secondary_stopped,
+                raw_request=source.raw_text,
+                created_at=project.created_at,
+                updated_at=project.updated_at,
+            )
+    except ProjectAccessDenied as exc:
+        raise hidden_access_error() from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Project database is unavailable") from exc
+
+
+@router.get("/{project_id}/status", response_model=ProjectStatusResponse)
+def read_project_status(project_id: UUID, authorization: str | None = Header(default=None)) -> ProjectStatusResponse:
+    token = owner_token(authorization)
+    try:
+        with session_scope(engine()) as session:
+            project = require_project_owner(session, project_id, token)
+            return ProjectStatusResponse(
+                project_id=project.id,
+                status=project.status,
+                version=project.version,
+                secondary_rounds_used=project.secondary_rounds_used,
+                secondary_questions_asked=project.secondary_questions_asked,
+                secondary_stopped=project.secondary_stopped,
+            )
+    except ProjectAccessDenied as exc:
+        raise hidden_access_error() from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Project database is unavailable") from exc
+
+
+@router.get("/{project_id}/workflow", response_model=WorkflowStatus)
+def read_workflow_status(project_id: UUID, authorization: str | None = Header(default=None)) -> WorkflowStatus:
+    token = owner_token(authorization)
+    try:
+        db = engine()
+        for _ in range(2):
+            try:
+                with session_scope(db) as session:
+                    require_project_owner(session, project_id, token)
+                    return workflow_status(session, project_id)
+            except ConflictError:
+                continue
+    except ProjectAccessDenied as exc:
+        raise hidden_access_error() from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Project database is unavailable") from exc
+    raise HTTPException(status_code=409, detail="Project changed while loading workflow status; refresh and retry")
+
+
+@router.post("/{project_id}/workflow/advance", response_model=WorkflowStatus)
+def advance_workflow(
+    project_id: UUID, request: AdvanceWorkflowRequest, authorization: str | None = Header(default=None),
+) -> WorkflowStatus:
+    token = owner_token(authorization)
+    try:
+        db = engine()
+        with session_scope(db) as session:
+            require_project_owner(session, project_id, token)
+
+        def ensure_questions(current_id: UUID) -> None:
+            with postgres_workflow() as graph:
+                ProjectService(db, graph).ensure_workflow_started(current_id)
+
+        return advance_project_workflow(db, project_id, request.expected_project_version,
+                                        ensure_questions=ensure_questions)
+    except ProjectAccessDenied as exc:
+        raise hidden_access_error() from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Project database is unavailable") from exc
+    except PsycopgError as exc:
+        raise HTTPException(status_code=503, detail="Workflow checkpoint is unavailable") from exc
+
+
+@router.post("/{project_id}/questions/{question_id}/answers", response_model=SubmitAnswerResponse,
+             response_model_exclude_none=True)
+def answer_question(
+    project_id: UUID,
+    question_id: UUID,
+    request: SubmitAnswerRequest,
+    authorization: str | None = Header(default=None),
+    idempotency_key: str = Header(alias="Idempotency-Key"),
+) -> SubmitAnswerResponse:
+    token = owner_token(authorization)
+    try:
+        with session_scope(engine()) as session:
+            require_project_owner(session, project_id, token)
+        with measure_stage("answer_reconciliation", project_id), postgres_workflow() as graph:
+            result = ProjectService(engine(), graph).submit_project_answer(
+                project_id,
+                question_id,
+                request.raw_text,
+                idempotency_key,
+                token,
+                expected_project_version=request.expected_project_version,
+            )
+        with session_scope(engine()) as session:
+            question = session.get(QuestionRecord, question_id)
+            if question and "adaptive_question" in question.planning_metadata:
+                workflow = workflow_status(session, project_id)
+                upcoming = session.get(QuestionRecord, workflow.open_question_ids[0]) if workflow.open_question_ids else None
+                return SubmitAnswerResponse(answer_id=result.answer.id, duplicate=result.duplicate, workflow=workflow,
+                    completed_question=question_response(session, question),
+                    next_question=question_response(session, upcoming) if upcoming else None)
+    except ProjectAccessDenied as exc:
+        raise hidden_access_error() from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Project database is unavailable") from exc
+    except (PsycopgError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail="Workflow checkpoint is unavailable") from exc
+    return SubmitAnswerResponse(answer_id=result.answer.id, duplicate=result.duplicate)
+

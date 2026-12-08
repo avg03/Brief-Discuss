@@ -1,0 +1,1500 @@
+{
+  "version": 3,
+  "decisions": [
+    {
+      "id": "site_pages",
+      "prompt": "Which pages or sections should the website include?",
+      "form": {
+        "kind": "long_text",
+        "help_text": "List the pages you know you need. It is fine to say you are unsure about the rest.",
+        "visual_key": "site_structure"
+      },
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "scope_content"
+      ],
+      "keywords": [
+        "pages",
+        "sections",
+        "one-page"
+      ],
+      "impact": 0.8,
+      "burden": 0.3,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "A clear, explicit answer to: Which pages or sections should the website include?",
+      "variants": {},
+      "coverage_patterns": [
+        "\\bHome, Services, About, Reviews, and Contact\\b"
+      ]
+    },
+    {
+      "id": "content_owner",
+      "prompt": "Who will provide the general website copy and non-product images?",
+      "form": {
+        "kind": "single_choice",
+        "options": [
+          "I will provide them",
+          "The freelancer will create them",
+          "We will share this work"
+        ],
+        "allow_other": true,
+        "help_text": "This decides who must prepare content before launch.",
+        "visual_key": "content_responsibility"
+      },
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "scope_content",
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "copy",
+        "content",
+        "images"
+      ],
+      "impact": 0.65,
+      "burden": 0.2,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "Responsibility for general website copy and imagery is assigned. Supplying product photos alone is insufficient.",
+      "variants": {},
+      "coverage_patterns": []
+    },
+    {
+      "id": "hosting_owner",
+      "prompt": "Who will arrange the domain name and hosting?",
+      "form": {
+        "kind": "single_choice",
+        "options": [
+          "I already have both",
+          "I will arrange them",
+          "The freelancer should arrange them",
+          "We need to decide together"
+        ],
+        "allow_other": true,
+        "help_text": "The domain is the website address; hosting is where the website runs."
+      },
+      "owner": "joint",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "domain",
+        "hosting"
+      ],
+      "impact": 0.65,
+      "burden": 0.2,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "A clear, explicit answer to: Who will arrange the domain name and hosting?",
+      "variants": {},
+      "coverage_patterns": []
+    },
+    {
+      "id": "timeline",
+      "prompt": "Is there a target launch date or event that affects the schedule?",
+      "form": {
+        "kind": "long_text",
+        "help_text": "Give a date or event if one exists. Do not invent a deadline if it is undecided."
+      },
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "launch",
+        "deadline",
+        "date",
+        "event"
+      ],
+      "impact": 0.75,
+      "burden": 0.2,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "A clear, explicit answer to: Is there a target launch date or event that affects the schedule?",
+      "variants": {},
+      "coverage_patterns": []
+    },
+    {
+      "id": "ordering_method",
+      "prompt": "How should customers place an order: on the site, by WhatsApp, or another way?",
+      "form": {
+        "kind": "single_choice",
+        "options": [
+          "On-site checkout",
+          "WhatsApp only",
+          "Another way"
+        ],
+        "allow_other": true,
+        "help_text": "On-site checkout means customers complete the order on the website. WhatsApp ordering sends the conversation to WhatsApp.",
+        "visual_key": "ordering_methods"
+      },
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [
+        "catalog",
+        "online_ordering",
+        "whatsapp_ordering",
+        "checkout"
+      ],
+      "excludes_any": [
+        "no_ordering"
+      ],
+      "after_answered": [],
+      "groups": [
+        "customer_journeys",
+        "commerce_operations"
+      ],
+      "keywords": [
+        "order",
+        "orders",
+        "whatsapp",
+        "checkout"
+      ],
+      "impact": 0.95,
+      "burden": 0.2,
+      "critical": true,
+      "core": true,
+      "resolution_guidance": "A clear, explicit answer to: How should customers place an order: on the site, by WhatsApp, or another way?",
+      "variants": {
+        "catalog": "How should someone order after browsing your product catalog?",
+        "whatsapp_ordering": "Should every order go through WhatsApp, or should another ordering method also be available?"
+      },
+      "coverage_patterns": [
+        "\\b(?:all orders (?:should |must )?(?:go )?(?:through|via|by) WhatsApp|WhatsApp only|on-site checkout)\\b"
+      ]
+    },
+    {
+      "id": "payment_method",
+      "prompt": "If customers check out on the site, which payment methods must it support?",
+      "form": {
+        "kind": "long_text",
+        "help_text": "Name only payment methods you need. If undecided, defer this question."
+      },
+      "owner": "client",
+      "requires_all": [
+        "checkout"
+      ],
+      "requires_any": [],
+      "excludes_any": [
+        "whatsapp_only",
+        "no_ordering"
+      ],
+      "after_answered": [
+        "ordering_method"
+      ],
+      "groups": [
+        "commerce_operations",
+        "customer_journeys"
+      ],
+      "keywords": [
+        "payment",
+        "payments",
+        "card",
+        "stripe",
+        "cash"
+      ],
+      "impact": 0.95,
+      "burden": 0.25,
+      "critical": true,
+      "core": true,
+      "resolution_guidance": "A clear, explicit answer to: If customers check out on the site, which payment methods must it support?",
+      "variants": {},
+      "coverage_patterns": []
+    },
+    {
+      "id": "product_content",
+      "prompt": "Who will supply product names, prices, and descriptions?",
+      "form": {
+        "kind": "single_choice",
+        "options": [
+          "I will supply them",
+          "The freelancer will prepare them",
+          "We will share this work"
+        ],
+        "allow_other": true,
+        "help_text": "Product content must be ready before a catalog can be reviewed.",
+        "visual_key": "content_responsibility"
+      },
+      "owner": "client",
+      "requires_all": [
+        "catalog"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "scope_content",
+        "commerce_operations"
+      ],
+      "keywords": [
+        "products",
+        "descriptions",
+        "prices"
+      ],
+      "impact": 0.65,
+      "burden": 0.25,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "Responsibility for names, prices, and descriptions is explicitly assigned. Photos alone do not resolve this decision.",
+      "variants": {},
+      "coverage_patterns": []
+    },
+    {
+      "id": "booking_process",
+      "prompt": "What should happen after someone submits a booking request?",
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe who receives the request and how the customer gets confirmation."
+      },
+      "owner": "client",
+      "requires_all": [
+        "booking"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "customer_journeys"
+      ],
+      "keywords": [
+        "booking",
+        "appointment",
+        "reservation"
+      ],
+      "impact": 0.9,
+      "burden": 0.3,
+      "critical": true,
+      "core": true,
+      "resolution_guidance": "A clear, explicit answer to: What should happen after someone submits a booking request?",
+      "variants": {},
+      "coverage_patterns": []
+    },
+    {
+      "id": "form_recipient",
+      "prompt": "Where should contact form enquiries be delivered?",
+      "form": {
+        "kind": "short_text",
+        "help_text": "A role or destination is enough; avoid entering private credentials here."
+      },
+      "owner": "client",
+      "requires_all": [
+        "contact_form"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "customer_journeys",
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "contact",
+        "enquiry",
+        "email"
+      ],
+      "impact": 0.9,
+      "burden": 0.2,
+      "critical": true,
+      "core": true,
+      "resolution_guidance": "A clear, explicit answer to: Where should contact form enquiries be delivered?",
+      "variants": {},
+      "coverage_patterns": []
+    },
+    {
+      "id": "launch_criteria",
+      "prompt": "What must be working before you consider the website ready to launch?",
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe observable outcomes, such as a test order or a working contact form."
+      },
+      "owner": "joint",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "acceptance"
+      ],
+      "keywords": [
+        "working",
+        "ready",
+        "launch",
+        "test"
+      ],
+      "impact": 0.8,
+      "burden": 0.4,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "A clear, explicit answer to: What must be working before you consider the website ready to launch?",
+      "variants": {
+        "booking": "What must happen in a test booking before you consider the website ready to launch?",
+        "checkout": "What must happen in a test order before you consider the store ready to launch?"
+      },
+      "coverage_patterns": []
+    },
+    {
+      "id": "project_goal",
+      "prompt": "What business outcome should this website help you achieve?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "purpose_audience"
+      ],
+      "keywords": [
+        "goal",
+        "business",
+        "outcome"
+      ],
+      "impact": 0.9,
+      "burden": 0.3,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "An explicit complete answer to: What business outcome should this website help you achieve?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "target_audience",
+      "prompt": "Who are the main people this website should serve?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "purpose_audience"
+      ],
+      "keywords": [
+        "customers",
+        "audience",
+        "visitors"
+      ],
+      "impact": 0.8,
+      "burden": 0.3,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "An explicit complete answer to: Who are the main people this website should serve?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "success_measures",
+      "prompt": "How would you judge whether the website is helping your business?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [
+        "project_goal"
+      ],
+      "groups": [
+        "purpose_audience",
+        "acceptance"
+      ],
+      "keywords": [
+        "success",
+        "leads",
+        "sales",
+        "measure"
+      ],
+      "impact": 0.65,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: How would you judge whether the website is helping your business?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "primary_action",
+      "prompt": "What is the main action a visitor should be able to complete?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "purpose_audience",
+        "customer_journeys"
+      ],
+      "keywords": [
+        "visitors",
+        "enquire",
+        "contact",
+        "buy",
+        "book"
+      ],
+      "impact": 0.85,
+      "burden": 0.3,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "An explicit complete answer to: What is the main action a visitor should be able to complete?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "contact_method",
+      "prompt": "How should visitors contact your business?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "customer_journeys"
+      ],
+      "keywords": [
+        "contact",
+        "enquiry",
+        "phone",
+        "email"
+      ],
+      "impact": 0.7,
+      "burden": 0.3,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "An explicit complete answer to: How should visitors contact your business?",
+      "variants": {},
+      "coverage_patterns": [
+        "\\b(?:contact (?:us|me) (?:by|via)|enquiry button that) emails?\\b"
+      ],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "brand_assets",
+      "prompt": "Which existing brand assets should the freelancer use?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "visual_access",
+        "scope_content"
+      ],
+      "keywords": [
+        "logo",
+        "brand",
+        "colours",
+        "colors"
+      ],
+      "impact": 0.55,
+      "burden": 0.3,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "An explicit complete answer to: Which existing brand assets should the freelancer use?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "visual_references",
+      "prompt": "Which visual references or design preferences matter to you?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "visual_access"
+      ],
+      "keywords": [
+        "modern",
+        "nice",
+        "beautiful",
+        "design",
+        "style",
+        "portfolio"
+      ],
+      "impact": 0.55,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Which visual references or design preferences matter to you?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "accessibility_needs",
+      "prompt": "Are there specific access needs or accessibility expectations the site must support?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "visual_access",
+        "acceptance"
+      ],
+      "keywords": [
+        "accessible",
+        "accessibility",
+        "screen reader",
+        "keyboard"
+      ],
+      "impact": 0.8,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Are there specific access needs or accessibility expectations the site must support?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "site_languages",
+      "prompt": "Which languages must visitors be able to use?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "visual_access",
+        "scope_content"
+      ],
+      "keywords": [
+        "language",
+        "languages",
+        "hindi",
+        "english",
+        "multilingual"
+      ],
+      "impact": 0.7,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Which languages must visitors be able to use?",
+      "variants": {},
+      "coverage_patterns": [
+        "\\b(?:in |use )(?:English and Hindi|Hindi and English)\\b"
+      ],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "translation_owner",
+      "prompt": "Who will provide and approve translations?",
+      "owner": "client",
+      "requires_all": [
+        "multilingual"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [
+        "site_languages"
+      ],
+      "groups": [
+        "scope_content",
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "translation",
+        "translations"
+      ],
+      "impact": 0.65,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Who will provide and approve translations?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "budget",
+      "prompt": "Is there a budget range or spending limit that should shape the scope?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "budget",
+        "cost",
+        "price",
+        "spending"
+      ],
+      "impact": 0.8,
+      "burden": 0.3,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "An explicit complete answer to: Is there a budget range or spending limit that should shape the scope?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "maintenance_owner",
+      "prompt": "Who should maintain the website after launch?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "maintenance",
+        "maintain",
+        "support",
+        "updates"
+      ],
+      "impact": 0.6,
+      "burden": 0.3,
+      "critical": false,
+      "core": true,
+      "resolution_guidance": "An explicit complete answer to: Who should maintain the website after launch?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "existing_content",
+      "prompt": "Which existing pages or content should be moved to the new website?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "scope_content"
+      ],
+      "keywords": [
+        "redesign",
+        "migrate",
+        "migration",
+        "existing website"
+      ],
+      "impact": 0.65,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Which existing pages or content should be moved to the new website?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "existing_platform",
+      "prompt": "Does the new website need to work with an existing platform or system?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "wordpress",
+        "shopify",
+        "existing platform",
+        "existing system"
+      ],
+      "impact": 0.7,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Does the new website need to work with an existing platform or system?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "required_integrations",
+      "prompt": "Which external tools must exchange information with the website?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "customer_journeys",
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "integration",
+        "integrate",
+        "crm",
+        "mailchimp",
+        "calendar"
+      ],
+      "impact": 0.75,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Which external tools must exchange information with the website?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "analytics_goals",
+      "prompt": "Which visitor or business outcomes should be tracked?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "purpose_audience",
+        "acceptance"
+      ],
+      "keywords": [
+        "analytics",
+        "tracking",
+        "conversion"
+      ],
+      "impact": 0.55,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Which visitor or business outcomes should be tracked?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "privacy_content",
+      "prompt": "Who will provide and approve the privacy information shown to visitors?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [
+        "contact_form",
+        "booking",
+        "checkout",
+        "registration"
+      ],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "delivery_ownership",
+        "scope_content"
+      ],
+      "keywords": [
+        "privacy",
+        "personal data"
+      ],
+      "impact": 0.7,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Who will provide and approve the privacy information shown to visitors?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "data_retention",
+      "prompt": "How long should submitted visitor information be retained?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [
+        "contact_form",
+        "booking",
+        "registration"
+      ],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "retention",
+        "personal data",
+        "registration"
+      ],
+      "impact": 0.7,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: How long should submitted visitor information be retained?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "catalog_size",
+      "prompt": "Approximately how many products must the catalog support at launch?",
+      "owner": "client",
+      "requires_all": [
+        "catalog"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "scope_content",
+        "commerce_operations"
+      ],
+      "keywords": [
+        "products",
+        "catalog",
+        "items"
+      ],
+      "impact": 0.75,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Approximately how many products must the catalog support at launch?",
+      "variants": {},
+      "coverage_patterns": [
+        "\\b(?:catalog (?:for|of)|launch with) \\d+ (?:products|items|handmade soaps)\\b"
+      ],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "product_variants",
+      "prompt": "Are product options needed, such as size or colour? If so, which?",
+      "owner": "client",
+      "requires_all": [
+        "catalog"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "commerce_operations",
+        "customer_journeys"
+      ],
+      "keywords": [
+        "size",
+        "sizes",
+        "colour",
+        "color",
+        "variants",
+        "clothing"
+      ],
+      "impact": 0.7,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Which product options, such as size or colour, must customers select?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "product_photos",
+      "prompt": "Who will supply the product photos?",
+      "owner": "client",
+      "requires_all": [
+        "catalog"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "scope_content",
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "photos",
+        "photographs",
+        "images"
+      ],
+      "impact": 0.65,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "Responsibility for supplying product photos is explicitly assigned.",
+      "variants": {},
+      "coverage_patterns": [
+        "\\b(?:I|we|our team) (?:will )?(?:supply|provide) (?:the |all |product )?(?:product )?(?:photos|photographs)\\b"
+      ],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "catalog_navigation",
+      "prompt": "How should visitors find and narrow down products?",
+      "owner": "client",
+      "requires_all": [
+        "catalog"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "customer_journeys"
+      ],
+      "keywords": [
+        "search",
+        "filters",
+        "categories",
+        "catalog"
+      ],
+      "impact": 0.65,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: How should visitors find and narrow down products?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "cart_behavior",
+      "prompt": "Should visitors order one product at a time or combine products in a cart?",
+      "owner": "client",
+      "requires_all": [
+        "checkout"
+      ],
+      "requires_any": [],
+      "excludes_any": [
+        "whatsapp_only",
+        "no_ordering"
+      ],
+      "after_answered": [],
+      "groups": [
+        "customer_journeys",
+        "commerce_operations"
+      ],
+      "keywords": [
+        "cart",
+        "basket",
+        "checkout"
+      ],
+      "impact": 0.7,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Should visitors order one product at a time or combine products in a cart?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "fulfillment_method",
+      "prompt": "How will customers receive their orders?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [
+        "checkout",
+        "whatsapp_ordering",
+        "online_ordering"
+      ],
+      "excludes_any": [
+        "no_ordering"
+      ],
+      "after_answered": [],
+      "groups": [
+        "commerce_operations"
+      ],
+      "keywords": [
+        "delivery",
+        "shipping",
+        "pickup",
+        "collection",
+        "orders"
+      ],
+      "impact": 0.9,
+      "burden": 0.3,
+      "critical": true,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: How will customers receive their orders?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "delivery_regions",
+      "prompt": "Which locations should delivery cover?",
+      "owner": "client",
+      "requires_all": [
+        "delivery"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [
+        "fulfillment_method"
+      ],
+      "groups": [
+        "commerce_operations"
+      ],
+      "keywords": [
+        "delivery",
+        "shipping",
+        "regions"
+      ],
+      "impact": 0.75,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Which locations should delivery cover?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "shipping_fees",
+      "prompt": "How should delivery charges be determined and shown?",
+      "owner": "client",
+      "requires_all": [
+        "delivery"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [
+        "fulfillment_method"
+      ],
+      "groups": [
+        "commerce_operations",
+        "customer_journeys"
+      ],
+      "keywords": [
+        "shipping",
+        "delivery",
+        "charges"
+      ],
+      "impact": 0.7,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: How should delivery charges be determined and shown?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "order_notifications",
+      "prompt": "Who should receive order notifications, and through which channel?",
+      "owner": "client",
+      "requires_all": [
+        "checkout"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "commerce_operations",
+        "customer_journeys"
+      ],
+      "keywords": [
+        "order",
+        "orders",
+        "notifications"
+      ],
+      "impact": 0.7,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Who should receive order notifications, and through which channel?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "catalog_updates",
+      "prompt": "Who will update product details after launch?",
+      "owner": "client",
+      "requires_all": [
+        "catalog"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "commerce_operations",
+        "delivery_ownership"
+      ],
+      "keywords": [
+        "catalog",
+        "products",
+        "updates"
+      ],
+      "impact": 0.55,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Who will update product details after launch?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "booking_schedule",
+      "prompt": "Which services, dates, and times should be available to book?",
+      "owner": "client",
+      "requires_all": [
+        "booking"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "customer_journeys",
+        "scope_content"
+      ],
+      "keywords": [
+        "booking",
+        "appointment",
+        "schedule",
+        "table"
+      ],
+      "impact": 0.8,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Which services, dates, and times should be available to book?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "booking_capacity",
+      "prompt": "What should happen when a time slot is full?",
+      "owner": "client",
+      "requires_all": [
+        "booking"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [
+        "booking_schedule"
+      ],
+      "groups": [
+        "customer_journeys",
+        "acceptance"
+      ],
+      "keywords": [
+        "booking",
+        "capacity",
+        "slots"
+      ],
+      "impact": 0.8,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: What should happen when a time slot is full?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "booking_changes",
+      "prompt": "Can customers change or cancel a booking, and how?",
+      "owner": "client",
+      "requires_all": [
+        "booking"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [
+        "booking_process"
+      ],
+      "groups": [
+        "customer_journeys"
+      ],
+      "keywords": [
+        "booking",
+        "cancel",
+        "reschedule"
+      ],
+      "impact": 0.65,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Can customers change or cancel a booking, and how?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "form_fields",
+      "prompt": "What information should visitors provide in the enquiry form?",
+      "owner": "client",
+      "requires_all": [
+        "contact_form"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "scope_content",
+        "customer_journeys"
+      ],
+      "keywords": [
+        "form",
+        "fields",
+        "enquiry"
+      ],
+      "impact": 0.7,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: What information should visitors provide in the enquiry form?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "enquiry_response",
+      "prompt": "Should the visitor receive a confirmation after sending an enquiry?",
+      "owner": "client",
+      "requires_all": [
+        "contact_form"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "customer_journeys"
+      ],
+      "keywords": [
+        "enquiry",
+        "confirmation",
+        "form"
+      ],
+      "impact": 0.55,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Should the visitor receive a confirmation after sending an enquiry?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "registration_process",
+      "prompt": "What should happen after someone submits a registration?",
+      "owner": "client",
+      "requires_all": [
+        "registration"
+      ],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "customer_journeys"
+      ],
+      "keywords": [
+        "registration",
+        "event",
+        "registrants"
+      ],
+      "impact": 0.85,
+      "burden": 0.3,
+      "critical": true,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: What should happen after someone submits a registration?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "handover",
+      "prompt": "What access, files, and instructions do you need at handover?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [
+        "maintenance_owner"
+      ],
+      "groups": [
+        "delivery_ownership",
+        "acceptance"
+      ],
+      "keywords": [
+        "handover",
+        "access",
+        "files"
+      ],
+      "impact": 0.6,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: What access, files, and instructions do you need at handover?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    },
+    {
+      "id": "scope_exclusions",
+      "prompt": "Are there features or services you explicitly want excluded?",
+      "owner": "client",
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": [],
+      "groups": [
+        "scope_content",
+        "acceptance"
+      ],
+      "keywords": [
+        "exclude",
+        "exclusions",
+        "without",
+        "not needed"
+      ],
+      "impact": 0.65,
+      "burden": 0.3,
+      "critical": false,
+      "core": false,
+      "resolution_guidance": "An explicit complete answer to: Are there features or services you explicitly want excluded?",
+      "variants": {},
+      "coverage_patterns": [],
+      "form": {
+        "kind": "long_text",
+        "help_text": "Describe what you know. You can say you are unsure or defer this decision."
+      }
+    }
+  ],
+  "groups": {
+    "purpose_audience": "Purpose and audience",
+    "scope_content": "Scope and content",
+    "customer_journeys": "Customer journeys",
+    "commerce_operations": "Commerce operations",
+    "visual_access": "Visual direction and access",
+    "delivery_ownership": "Delivery and ownership",
+    "acceptance": "Acceptance and success"
+  },
+  "policy": {
+    "max_questions": 12,
+    "group_size": 3,
+    "minimum_score": 0.2,
+    "weights": {
+      "relevance": 0.3,
+      "uncertainty": 0.16,
+      "impact": 0.25,
+      "dependency_value": 0.12,
+      "coverage_gain": 0.17,
+      "burden": 0.08,
+      "redundancy": 0.12
+    }
+  }
+}

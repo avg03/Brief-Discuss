@@ -1,0 +1,606 @@
+{
+  "version": 4,
+  "nodes": [
+    {
+      "id": "scheduled_services",
+      "kind": "capability",
+      "label": "Scheduled on-site services",
+      "description": "Customers schedule appointments for on-site services with staff or technicians.",
+      "aliases": [
+        "appointment slot",
+        "appointment slots",
+        "technician availability",
+        "assigned technician",
+        "scheduled appointment",
+        "service availability"
+      ],
+      "category": "scheduled_services",
+      "positive_examples": [
+        "Customers schedule appointments for on-site services with staff or technicians."
+      ],
+      "negative_examples": [
+        "The company offers a service with no online appointment or inspection process."
+      ]
+    },
+    {
+      "id": "inspection_pricing",
+      "kind": "capability",
+      "label": "Inspection-based pricing",
+      "description": "The customer books an inspection or approves a quotation before variable-price work starts.",
+      "aliases": [
+        "book an inspection",
+        "inspection booking",
+        "fixed visiting charge",
+        "technician quotation",
+        "approve the quotation"
+      ],
+      "category": "scheduled_services",
+      "positive_examples": [
+        "The customer books an inspection or approves a quotation before variable-price work starts."
+      ],
+      "negative_examples": [
+        "The company offers a service with no online appointment or inspection process."
+      ]
+    },
+    {
+      "id": "service_area_eligibility",
+      "kind": "decision",
+      "capability": "scheduled_services",
+      "label": "Which PIN codes can book each service, and what should happen when an address is outside the service area?",
+      "question": "Which PIN codes can book each service, and what should happen when an address is outside the service area?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "boundary",
+      "description": "Which PIN codes can book each service, and what should happen when an address is outside the service area?",
+      "review_dimension": "scope",
+      "reason": "Resolve an operational policy before implementing the booking workflow.",
+      "critical": true,
+      "impact": {
+        "business": 5,
+        "operational": 5,
+        "rework": 4,
+        "implementation": 4
+      },
+      "tasks": [
+        "Define the website's appointment and payment rules"
+      ],
+      "scenario_details": [
+        "Which PIN codes can book each service, and what should happen when an address is outside the service area?"
+      ],
+      "resolution_criteria": "The client specifies the applicable policy and exceptions.",
+      "category": "scheduled_services",
+      "resolution_values": [
+        "Client defines the rule and relevant exceptions"
+      ]
+    },
+    {
+      "id": "technician_allocation",
+      "kind": "decision",
+      "capability": "scheduled_services",
+      "label": "What should happen when nobody with the required skills is available, or an assigned technician cannot attend?",
+      "question": "What should happen when nobody with the required skills is available, or an assigned technician cannot attend?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "alternate",
+      "description": "What should happen when nobody with the required skills is available, or an assigned technician cannot attend?",
+      "review_dimension": "operations",
+      "reason": "Resolve an operational policy before implementing the booking workflow.",
+      "critical": true,
+      "impact": {
+        "business": 5,
+        "operational": 5,
+        "rework": 4,
+        "implementation": 4
+      },
+      "tasks": [
+        "Define the website's appointment and payment rules"
+      ],
+      "scenario_details": [
+        "What should happen when nobody with the required skills is available, or an assigned technician cannot attend?"
+      ],
+      "resolution_criteria": "The client specifies the applicable policy and exceptions.",
+      "category": "scheduled_services",
+      "resolution_values": [
+        "Client defines the rule and relevant exceptions"
+      ]
+    },
+    {
+      "id": "appointment_capacity",
+      "kind": "decision",
+      "capability": "scheduled_services",
+      "label": "What rules should reserve appointment capacity and prevent overlapping jobs or double-booking?",
+      "question": "What rules should reserve appointment capacity and prevent overlapping jobs or double-booking?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "description": "What rules should reserve appointment capacity and prevent overlapping jobs or double-booking?",
+      "review_dimension": "operations",
+      "reason": "Resolve an operational policy before implementing the booking workflow.",
+      "critical": true,
+      "impact": {
+        "business": 5,
+        "operational": 5,
+        "rework": 4,
+        "implementation": 4
+      },
+      "tasks": [
+        "Define the website's appointment and payment rules"
+      ],
+      "scenario_details": [
+        "What rules should reserve appointment capacity and prevent overlapping jobs or double-booking?"
+      ],
+      "resolution_criteria": "The client specifies the applicable policy and exceptions.",
+      "category": "scheduled_services",
+      "resolution_values": [
+        "Client defines the rule and relevant exceptions"
+      ]
+    },
+    {
+      "id": "appointment_cancellation_policy",
+      "kind": "decision",
+      "capability": "scheduled_services",
+      "label": "When can customers cancel or reschedule an appointment, and what fees or refunds apply?",
+      "question": "When can customers cancel or reschedule an appointment, and what fees or refunds apply?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "alternate",
+      "description": "When can customers cancel or reschedule an appointment, and what fees or refunds apply?",
+      "review_dimension": "business_rules",
+      "reason": "Resolve an operational policy before implementing the booking workflow.",
+      "critical": false,
+      "impact": {
+        "business": 5,
+        "operational": 5,
+        "rework": 4,
+        "implementation": 4
+      },
+      "tasks": [
+        "Define the website's appointment and payment rules"
+      ],
+      "scenario_details": [
+        "When can customers cancel or reschedule an appointment, and what fees or refunds apply?"
+      ],
+      "resolution_criteria": "The client specifies the applicable policy and exceptions.",
+      "category": "scheduled_services",
+      "resolution_values": [
+        "Client defines the rule and relevant exceptions"
+      ]
+    },
+    {
+      "id": "inspection_quote_workflow",
+      "kind": "decision",
+      "capability": "inspection_pricing",
+      "label": "What should happen to the inspection fee if the customer declines the quote, and how should an approved quote become payable?",
+      "question": "What should happen to the inspection fee if the customer declines the quote, and how should an approved quote become payable?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "description": "What should happen to the inspection fee if the customer declines the quote, and how should an approved quote become payable?",
+      "review_dimension": "business_rules",
+      "reason": "Resolve an operational policy before implementing the booking workflow.",
+      "critical": true,
+      "impact": {
+        "business": 5,
+        "operational": 5,
+        "rework": 4,
+        "implementation": 4
+      },
+      "tasks": [
+        "Define the website's appointment and payment rules"
+      ],
+      "scenario_details": [
+        "What should happen to the inspection fee if the customer declines the quote, and how should an approved quote become payable?"
+      ],
+      "resolution_criteria": "The client specifies the applicable policy and exceptions.",
+      "category": "scheduled_services",
+      "resolution_values": [
+        "Client defines the rule and relevant exceptions"
+      ]
+    },
+    {
+      "id": "paid_subscription",
+      "kind": "capability",
+      "label": "Paid plans",
+      "category": "service_lifecycle",
+      "description": "Customers buy a plan or membership to receive a service or entitlement.",
+      "aliases": [
+        "paid membership",
+        "paid subscriptions",
+        "purchase memberships",
+        "purchase a membership",
+        "buy a membership",
+        "purchase a subscription",
+        "purchase weekly or monthly subscriptions",
+        "buy weekly or monthly subscriptions"
+      ],
+      "positive_examples": [
+        "Clients buy monthly access"
+      ],
+      "negative_examples": [
+        "People subscribe to a newsletter"
+      ]
+    },
+    {
+      "id": "prepaid_entitlement",
+      "kind": "capability",
+      "label": "Prepaid service entitlement",
+      "category": "service_lifecycle",
+      "description": "Clients pay before receiving included sessions, deliveries or time-limited access.",
+      "aliases": [
+        "prepaid plan",
+        "prepaid service",
+        "prepay for",
+        "pay in advance",
+        "prepaid membership"
+      ],
+      "positive_examples": [
+        "Members pay in advance for a bundle"
+      ],
+      "negative_examples": [
+        "Clients pay after the service"
+      ]
+    },
+    {
+      "id": "subscription_pause",
+      "kind": "capability",
+      "label": "Plan pause and resume",
+      "category": "service_lifecycle",
+      "description": "Clients can interrupt and restart access or fulfilment for a paid plan.",
+      "aliases": [
+        "pause subscriptions",
+        "pause their subscriptions",
+        "pause or resume",
+        "pause and resume",
+        "pause a subscription"
+      ],
+      "positive_examples": [
+        "Customers can pause or resume a plan"
+      ],
+      "negative_examples": [
+        "Clients may cancel a single reservation"
+      ]
+    },
+    {
+      "id": "recurring_billing",
+      "kind": "capability",
+      "label": "Automatic recurring billing",
+      "category": "service_lifecycle",
+      "description": "An agreed automatic renewal attempts to charge on a schedule.",
+      "aliases": [
+        "automatic renewal",
+        "automatically renew",
+        "recurring billing",
+        "automatic recurring payments"
+      ],
+      "positive_examples": [
+        "Plans renew automatically each month"
+      ],
+      "negative_examples": [
+        "Clients repurchase plans manually"
+      ]
+    },
+    {
+      "id": "capacity_reservation",
+      "kind": "capability",
+      "label": "Shared service capacity",
+      "category": "service_lifecycle",
+      "description": "Several clients compete for the same limited session, seats, or delivery slot.",
+      "aliases": [
+        "reserve a class spot",
+        "book a class",
+        "book classes",
+        "limited seats",
+        "session capacity",
+        "slot capacity",
+        "daily service capacity"
+      ],
+      "positive_examples": [
+        "Members book classes with a limit per class"
+      ],
+      "negative_examples": [
+        "A portfolio shows past work"
+      ]
+    },
+    {
+      "id": "paid_plan_validity",
+      "kind": "decision",
+      "capability": "paid_subscription",
+      "label": "Plan validity and renewal",
+      "question": "When does a paid plan start and expire, and how does the customer renew it?",
+      "owner": "client",
+      "category": "service_lifecycle",
+      "severity": "high",
+      "scenario": "boundary",
+      "review_dimension": "lifecycle",
+      "requires_capabilities": [],
+      "description": "Plan validity and renewal",
+      "resolution_values": [
+        "Policy and relevant exceptions specified"
+      ],
+      "resolution_criteria": "When does a paid plan start and expire, and how does the customer renew it?",
+      "reason": "Plan validity and renewal determines how the service handles customer entitlements or operational limits.",
+      "tasks": [
+        "Plan validity and renewal"
+      ],
+      "scenario_details": [
+        "When does a paid plan start and expire, and how does the customer renew it?"
+      ],
+      "impact": {
+        "implementation": 4,
+        "operational": 4,
+        "rework": 4
+      },
+      "critical": false
+    },
+    {
+      "id": "paid_plan_reversal",
+      "kind": "decision",
+      "capability": "paid_subscription",
+      "label": "Paid plan cancellation and credits",
+      "question": "When a customer cancels a paid plan, should unused service be refunded, kept as credit, or expire?",
+      "owner": "client",
+      "category": "service_lifecycle",
+      "severity": "high",
+      "scenario": "alternate",
+      "review_dimension": "lifecycle",
+      "requires_capabilities": [],
+      "description": "Paid plan cancellation and credits",
+      "resolution_values": [
+        "Policy and relevant exceptions specified"
+      ],
+      "resolution_criteria": "When a customer cancels a paid plan, should unused service be refunded, kept as credit, or expire?",
+      "reason": "Paid plan cancellation and credits determines how the service handles customer entitlements or operational limits.",
+      "tasks": [
+        "Paid plan cancellation and credits"
+      ],
+      "scenario_details": [
+        "When a customer cancels a paid plan, should unused service be refunded, kept as credit, or expire?"
+      ],
+      "impact": {
+        "implementation": 4,
+        "operational": 5,
+        "rework": 4
+      },
+      "critical": false
+    },
+    {
+      "id": "prepaid_usage",
+      "kind": "decision",
+      "capability": "prepaid_entitlement",
+      "label": "Use of prepaid entitlement",
+      "question": "What does a prepaid plan include, and when should the system deduct a use?",
+      "owner": "client",
+      "category": "service_lifecycle",
+      "severity": "high",
+      "scenario": "operational",
+      "review_dimension": "business_rules",
+      "requires_capabilities": [],
+      "description": "Use of prepaid entitlement",
+      "resolution_values": [
+        "Policy and relevant exceptions specified"
+      ],
+      "resolution_criteria": "What does a prepaid plan include, and when should the system deduct a use?",
+      "reason": "Use of prepaid entitlement determines how the service handles customer entitlements or operational limits.",
+      "tasks": [
+        "Use of prepaid entitlement"
+      ],
+      "scenario_details": [
+        "What does a prepaid plan include, and when should the system deduct a use?"
+      ],
+      "impact": {
+        "implementation": 5,
+        "operational": 5,
+        "rework": 5
+      },
+      "critical": true
+    },
+    {
+      "id": "pause_entitlement",
+      "kind": "decision",
+      "capability": "subscription_pause",
+      "label": "Impact of a pause on prepaid access and expiry",
+      "question": "If a customer pauses a prepaid plan, what happens to unused benefits and does the expiry date move?",
+      "owner": "client",
+      "category": "service_lifecycle",
+      "severity": "high",
+      "scenario": "alternate",
+      "review_dimension": "lifecycle",
+      "requires_capabilities": [
+        "paid_subscription",
+        "prepaid_entitlement"
+      ],
+      "description": "Impact of a pause on prepaid access and expiry",
+      "resolution_values": [
+        "Policy and relevant exceptions specified"
+      ],
+      "resolution_criteria": "If a customer pauses a prepaid plan, what happens to unused benefits and does the expiry date move?",
+      "reason": "Impact of a pause on prepaid access and expiry determines how the service handles customer entitlements or operational limits.",
+      "tasks": [
+        "Impact of a pause on prepaid access and expiry"
+      ],
+      "scenario_details": [
+        "If a customer pauses a prepaid plan, what happens to unused benefits and does the expiry date move?"
+      ],
+      "impact": {
+        "implementation": 5,
+        "operational": 5,
+        "rework": 5
+      },
+      "critical": true
+    },
+    {
+      "id": "pause_cutoff",
+      "kind": "decision",
+      "capability": "subscription_pause",
+      "label": "Pause notice and scheduled services",
+      "question": "How much notice must customers give to pause, and what happens to services already scheduled?",
+      "owner": "client",
+      "category": "service_lifecycle",
+      "severity": "high",
+      "scenario": "boundary",
+      "review_dimension": "lifecycle",
+      "requires_capabilities": [
+        "paid_subscription"
+      ],
+      "description": "Pause notice and scheduled services",
+      "resolution_values": [
+        "Policy and relevant exceptions specified"
+      ],
+      "resolution_criteria": "How much notice must customers give to pause, and what happens to services already scheduled?",
+      "reason": "Pause notice and scheduled services determines how the service handles customer entitlements or operational limits.",
+      "tasks": [
+        "Pause notice and scheduled services"
+      ],
+      "scenario_details": [
+        "How much notice must customers give to pause, and what happens to services already scheduled?"
+      ],
+      "impact": {
+        "implementation": 4,
+        "operational": 5,
+        "rework": 4
+      },
+      "critical": false
+    },
+    {
+      "id": "pause_resume_schedule",
+      "kind": "decision",
+      "capability": "subscription_pause",
+      "label": "Restarting a paused plan",
+      "question": "When a paused plan resumes, should future services be rescheduled automatically or chosen again by the customer?",
+      "owner": "client",
+      "category": "service_lifecycle",
+      "severity": "high",
+      "scenario": "operational",
+      "review_dimension": "lifecycle",
+      "requires_capabilities": [
+        "paid_subscription"
+      ],
+      "description": "Restarting a paused plan",
+      "resolution_values": [
+        "Policy and relevant exceptions specified"
+      ],
+      "resolution_criteria": "When a paused plan resumes, should future services be rescheduled automatically or chosen again by the customer?",
+      "reason": "Restarting a paused plan determines how the service handles customer entitlements or operational limits.",
+      "tasks": [
+        "Restarting a paused plan"
+      ],
+      "scenario_details": [
+        "When a paused plan resumes, should future services be rescheduled automatically or chosen again by the customer?"
+      ],
+      "impact": {
+        "implementation": 4,
+        "operational": 4,
+        "rework": 4
+      },
+      "critical": false
+    },
+    {
+      "id": "recurring_charge_failure",
+      "kind": "decision",
+      "capability": "recurring_billing",
+      "label": "Failed recurring payment",
+      "question": "If an automatic renewal charge fails, how long does the customer retain access and who should be notified?",
+      "owner": "client",
+      "category": "service_lifecycle",
+      "severity": "high",
+      "scenario": "failure",
+      "review_dimension": "failure_modes",
+      "requires_capabilities": [
+        "paid_subscription"
+      ],
+      "description": "Failed recurring payment",
+      "resolution_values": [
+        "Policy and relevant exceptions specified"
+      ],
+      "resolution_criteria": "If an automatic renewal charge fails, how long does the customer retain access and who should be notified?",
+      "reason": "Failed recurring payment determines how the service handles customer entitlements or operational limits.",
+      "tasks": [
+        "Failed recurring payment"
+      ],
+      "scenario_details": [
+        "If an automatic renewal charge fails, how long does the customer retain access and who should be notified?"
+      ],
+      "impact": {
+        "implementation": 5,
+        "operational": 5,
+        "rework": 4
+      },
+      "critical": true
+    },
+    {
+      "id": "capacity_exhaustion",
+      "kind": "decision",
+      "capability": "capacity_reservation",
+      "label": "Service capacity and full slots",
+      "question": "Who sets the limit for a session or delivery slot, and what should customers be offered when it fills?",
+      "owner": "client",
+      "category": "service_lifecycle",
+      "severity": "high",
+      "scenario": "boundary",
+      "review_dimension": "capacity",
+      "requires_capabilities": [],
+      "description": "Service capacity and full slots",
+      "resolution_values": [
+        "Policy and relevant exceptions specified"
+      ],
+      "resolution_criteria": "Who sets the limit for a session or delivery slot, and what should customers be offered when it fills?",
+      "reason": "Service capacity and full slots determines how the service handles customer entitlements or operational limits.",
+      "tasks": [
+        "Service capacity and full slots"
+      ],
+      "scenario_details": [
+        "Who sets the limit for a session or delivery slot, and what should customers be offered when it fills?"
+      ],
+      "impact": {
+        "implementation": 5,
+        "operational": 5,
+        "rework": 5
+      },
+      "critical": true
+    }
+  ],
+  "edges": [
+    ["scheduled_services", "service_area_eligibility"],
+    ["scheduled_services", "technician_allocation"],
+    ["scheduled_services", "appointment_capacity"],
+    ["scheduled_services", "appointment_cancellation_policy"],
+    ["inspection_pricing", "inspection_quote_workflow"],
+    [
+      "paid_subscription",
+      "paid_plan_validity"
+    ],
+    [
+      "paid_subscription",
+      "paid_plan_reversal"
+    ],
+    [
+      "prepaid_entitlement",
+      "prepaid_usage"
+    ],
+    [
+      "subscription_pause",
+      "pause_entitlement"
+    ],
+    [
+      "subscription_pause",
+      "pause_cutoff"
+    ],
+    [
+      "subscription_pause",
+      "pause_resume_schedule"
+    ],
+    [
+      "recurring_billing",
+      "recurring_charge_failure"
+    ],
+    [
+      "capacity_reservation",
+      "capacity_exhaustion"
+    ]
+  ],
+  "checkout_aliases": [
+    "place orders directly on the website",
+    "purchase directly on the website",
+    "complete purchases on the website"
+  ]
+}

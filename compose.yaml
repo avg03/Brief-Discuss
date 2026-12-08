@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17.12-trixie
+    environment:
+      POSTGRES_DB: briefready
+      POSTGRES_USER: briefready
+      POSTGRES_PASSWORD: briefready
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - briefready_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U briefready -d briefready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  briefready_pgdata:

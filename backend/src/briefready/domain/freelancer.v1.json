@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "decisions": [
+    {
+      "id": "inventory_source",
+      "trigger": "checkout",
+      "question": "How should stock availability be tracked before an order is accepted?",
+      "owner": "joint",
+      "severity": "high",
+      "scenario": "boundary"
+    },
+    {
+      "id": "failed_payment",
+      "trigger": "checkout",
+      "question": "What should a customer see when a payment fails or is abandoned?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure"
+    },
+    {
+      "id": "refund_policy",
+      "trigger": "checkout",
+      "question": "What refund or cancellation policy should be shown at checkout?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "alternate"
+    },
+    {
+      "id": "catalog_updates",
+      "trigger": "catalog",
+      "question": "Who will update product details after launch?",
+      "owner": "joint",
+      "severity": "medium",
+      "scenario": "operational"
+    },
+    {
+      "id": "booking_changes",
+      "trigger": "booking",
+      "question": "Can customers change or cancel a booking, and how?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "alternate"
+    },
+    {
+      "id": "booking_capacity",
+      "trigger": "booking",
+      "question": "What should happen when a time slot is full?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "boundary"
+    },
+    {
+      "id": "enquiry_response",
+      "trigger": "contact_form",
+      "question": "Should the visitor receive a confirmation after sending an enquiry?",
+      "owner": "client",
+      "severity": "low",
+      "scenario": "happy"
+    },
+    {
+      "id": "retry_strategy",
+      "trigger": "contact_form",
+      "question": "How should internal retries be implemented?",
+      "owner": "freelancer",
+      "severity": "medium",
+      "scenario": "failure"
+    }
+  ]
+}

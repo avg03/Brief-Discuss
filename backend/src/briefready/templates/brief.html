@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  <style>
+    @page {
+      size: A4; margin: 32mm 21mm 22mm;
+      @top-left { content: "BRIEFREADY"; color: #163d6b; font: bold 9pt "Times New Roman", serif; vertical-align: bottom; padding-bottom: 4mm; }
+      @top-right { content: "PROJECT SPECIFICATION"; color: #163d6b; font: 9pt "Times New Roman", serif; vertical-align: bottom; padding-bottom: 4mm; }
+      @bottom-left { content: "BriefReady | Project Brief"; color: #64748b; font: 8pt "Times New Roman", serif; }
+    }
+    body { margin: 0; font: 10.5pt/1.4 "Times New Roman", "Liberation Serif", "Nirmala UI", serif; color: #1c2532; }
+    h1 { font-size: 27pt; font-weight: 700; line-height: 1.15; margin: 0 0 3mm; overflow-wrap: anywhere; }
+    .subtitle { font-size: 13pt; color: #163d6b; margin: 0 0 8mm; }
+    .client-details { border-top: .5pt solid #b5c9e2; margin: 0 0 7mm; padding-top: 4mm; }
+    .client-row { display: flex; column-gap: 3mm; margin-bottom: 1.5mm; break-inside: avoid; }
+    dt { flex: 0 0 32mm; color: #536277; }
+    dd { margin: 0; flex: 1; min-width: 0; }
+    h2 { font-size: 12.5pt; color: #163d6b; font-weight: 700; margin: 7mm 0 3mm; padding-bottom: 1mm; border-bottom: .5pt solid #b5c9e2; break-after: avoid; }
+    h3 { font-size: 11pt; margin: 4mm 0 2mm; break-after: avoid; }
+    .brief-section { break-inside: avoid; }
+    .contact-details { margin: 0 0 4mm; }
+    .contact-details dt { flex-basis: 43mm; }
+    p, li, dd { overflow-wrap: anywhere; widows: 3; orphans: 3; }
+    p { margin: 0 0 3mm; }
+    ul { padding-left: 4.5mm; margin: 0 0 4mm; }
+    li { padding-left: .5mm; margin-bottom: 1mm; break-inside: avoid; }
+    .closing-note { color: #64748b; font-size: 9pt; border-top: .5pt solid #b5c9e2; padding-top: 3mm; margin-top: 6mm; }
+  </style>
+</head>
+<body>
+  {% set state = namespace(section_open=false) %}
+  {% for line in lines %}
+    {% if line.kind == "title" %}<h1>{{ line.text }}</h1>
+    {% elif line.kind == "subtitle" %}<p class="subtitle">{{ line.text }}</p>
+    {% elif line.kind == "meta" %}
+      {% if loop.previtem is not defined or loop.previtem.kind != "meta" %}<dl class="client-details">{% endif %}
+      <div class="client-row"><dt>{{ line.label }}</dt><dd>{{ line.text }}</dd></div>
+      {% if loop.nextitem is not defined or loop.nextitem.kind != "meta" %}</dl>{% endif %}
+    {% elif line.kind == "heading" %}
+      {% if state.section_open %}</section>{% endif %}
+      <section class="brief-section"><h2>{{ line.text }}</h2>{% set state.section_open = true %}
+    {% elif line.kind == "contact" %}
+      {% if loop.previtem is not defined or loop.previtem.kind != "contact" %}<dl class="contact-details">{% endif %}
+      <div class="client-row"><dt>{{ line.label }}</dt><dd>{{ line.text }}</dd></div>
+      {% if loop.nextitem is not defined or loop.nextitem.kind != "contact" %}</dl>{% endif %}
+    {% elif line.kind == "subheading" %}<h3>{{ line.text }}</h3>
+    {% elif line.kind == "item" %}
+      {% if loop.previtem is not defined or loop.previtem.kind != "item" %}<ul>{% endif %}
+      <li>{{ line.text }}</li>
+      {% if loop.nextitem is not defined or loop.nextitem.kind != "item" %}</ul>{% endif %}
+    {% elif line.kind == "paragraph" %}<p{% if loop.last %} class="closing-note"{% endif %}>{{ line.text }}</p>{% endif %}
+  {% endfor %}
+  {% if state.section_open %}</section>{% endif %}
+</body>
+</html>

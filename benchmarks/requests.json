@@ -1,0 +1,247 @@
+[
+  {
+    "id": "clothing_store",
+    "request": "I need a modern clothing store website where customers can place orders online.",
+    "expected": {
+      "confirmed": ["customers can place orders online"],
+      "unclear": ["modern"],
+      "missing": ["payment method"]
+    }
+  },
+  {
+    "id": "brochure_site",
+    "request": "Build a five-page site for my plumbing business with Home, Services, About, Reviews, and Contact pages. The contact page should have a phone number and enquiry form.",
+    "expected": {
+      "confirmed": ["five-page site", "enquiry form"],
+      "unclear": [],
+      "missing": ["hosting ownership"]
+    }
+  },
+  {
+    "id": "whatsapp_orders",
+    "request": "Show our bakery products online, but all orders should go through WhatsApp. We do not need a checkout on the site.",
+    "expected": {
+      "confirmed": ["all orders should go through WhatsApp", "We do not need a checkout on the site"],
+      "unclear": [],
+      "missing": ["product content owner"]
+    }
+  },
+  {
+    "id": "contradictory_payments",
+    "request": "Customers should pay by card on the site. Do not collect any payments online; I will invoice them later.",
+    "expected": {
+      "confirmed": [],
+      "unclear": ["pay by card on the site", "Do not collect any payments online"],
+      "missing": ["agreed payment flow"]
+    }
+  },
+  {
+    "id": "vague_portfolio",
+    "request": "I want a nice portfolio site for my photography business.",
+    "expected": {
+      "confirmed": ["portfolio site for my photography business"],
+      "unclear": ["nice"],
+      "missing": ["portfolio content", "contact method"]
+    }
+  },
+  {
+    "id": "detailed_catalog",
+    "request": "Create a catalog for 40 handmade soaps with category filters, a product detail page, and an enquiry button that emails us. Our team will supply photos and descriptions. No online ordering is needed.",
+    "expected": {
+      "confirmed": ["category filters", "Our team will supply photos and descriptions", "No online ordering is needed"],
+      "unclear": [],
+      "missing": ["enquiry recipient address"]
+    }
+  },
+  {
+    "id": "ambiguous_speed",
+    "request": "The restaurant website should load fast and let people book a table.",
+    "expected": {
+      "confirmed": ["let people book a table"],
+      "unclear": ["load fast"],
+      "missing": ["booking confirmation process"]
+    }
+  },
+  {
+    "id": "detailed_event_site",
+    "request": "Create a one-page event site with the agenda, speaker list, venue map, and a registration form. Registration closes on 15 March 2027. Send confirmation emails to registrants. I will provide the copy and speaker photos.",
+    "expected": {
+      "confirmed": ["one-page event site", "registration form", "Send confirmation emails to registrants", "I will provide the copy and speaker photos"],
+      "unclear": [],
+      "missing": ["registration data retention"]
+    }
+  },
+  {
+    "id": "multilingual_shop",
+    "request": "Show all product descriptions in English and Hindi. The customer picks a language from the header.",
+    "expected": {
+      "confirmed": [
+        "English and Hindi",
+        "picks a language from the header"
+      ],
+      "unclear": [],
+      "missing": [
+        "translation responsibility"
+      ]
+    }
+  },
+  {
+    "id": "bulk_enquiry",
+    "request": "Add a wholesale enquiry form. Require company name and estimated order quantity.",
+    "expected": {
+      "confirmed": [
+        "wholesale enquiry form",
+        "Require company name and estimated order quantity"
+      ],
+      "unclear": [],
+      "missing": [
+        "enquiry recipient"
+      ]
+    }
+  },
+  {
+    "id": "pickup_only",
+    "request": "Customers must pay on the website and collect items from our shop. We do not offer shipping.",
+    "expected": {
+      "confirmed": [
+        "pay on the website",
+        "collect items from our shop",
+        "We do not offer shipping"
+      ],
+      "unclear": [],
+      "missing": [
+        "pickup scheduling",
+        "payment methods"
+      ]
+    }
+  },
+  {
+    "id": "shipping_regions",
+    "request": "Ship only within Maharashtra. The site should show the shipping charge before payment.",
+    "expected": {
+      "confirmed": [
+        "Ship only within Maharashtra",
+        "show the shipping charge before payment"
+      ],
+      "unclear": [],
+      "missing": [
+        "shipping rate rules"
+      ]
+    }
+  },
+  {
+    "id": "guest_checkout",
+    "request": "Allow guest checkout. Do not require customers to create an account.",
+    "expected": {
+      "confirmed": [
+        "Allow guest checkout",
+        "Do not require customers to create an account"
+      ],
+      "unclear": [],
+      "missing": [
+        "order lookup process"
+      ]
+    }
+  },
+  {
+    "id": "accounts_conflict",
+    "request": "Require every customer to sign in before ordering. Let customers order without signing in.",
+    "expected": {
+      "confirmed": [],
+      "unclear": [
+        "Require every customer to sign in before ordering",
+        "Let customers order without signing in"
+      ],
+      "missing": [
+        "agreed sign-in policy"
+      ]
+    }
+  },
+  {
+    "id": "nonprofit_donations",
+    "request": "Add a Donate page with a button that links to our existing donation platform.",
+    "expected": {
+      "confirmed": [
+        "Donate page",
+        "links to our existing donation platform"
+      ],
+      "unclear": [],
+      "missing": [
+        "donation destination URL"
+      ]
+    }
+  },
+  {
+    "id": "accessibility_vague",
+    "request": "Build a museum website with exhibition pages. It should be accessible to everyone.",
+    "expected": {
+      "confirmed": [
+        "exhibition pages"
+      ],
+      "unclear": [
+        "accessible to everyone"
+      ],
+      "missing": [
+        "accessibility acceptance criteria"
+      ]
+    }
+  },
+  {
+    "id": "timed_booking",
+    "request": "Show appointment times in India Standard Time. Send a confirmation email when a booking is accepted.",
+    "expected": {
+      "confirmed": [
+        "India Standard Time",
+        "Send a confirmation email when a booking is accepted"
+      ],
+      "unclear": [],
+      "missing": [
+        "cancellation policy"
+      ]
+    }
+  },
+  {
+    "id": "returns_uncertain",
+    "request": "Add a returns page. Maybe allow returns for 30 days.",
+    "expected": {
+      "confirmed": [
+        "Add a returns page"
+      ],
+      "unclear": [
+        "Maybe allow returns for 30 days"
+      ],
+      "missing": [
+        "approved return window"
+      ]
+    }
+  },
+  {
+    "id": "stock_display",
+    "request": "Show an out-of-stock label and prevent ordering unavailable items.",
+    "expected": {
+      "confirmed": [
+        "out-of-stock label",
+        "prevent ordering unavailable items"
+      ],
+      "unclear": [],
+      "missing": [
+        "inventory update source"
+      ]
+    }
+  },
+  {
+    "id": "contact_no_form",
+    "request": "The contact page should list a phone number. Do not include a contact form.",
+    "expected": {
+      "confirmed": [
+        "list a phone number",
+        "Do not include a contact form"
+      ],
+      "unclear": [],
+      "missing": [
+        "phone number to publish"
+      ]
+    }
+  }
+]
+

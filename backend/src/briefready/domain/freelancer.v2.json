@@ -1,0 +1,202 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "checkout",
+      "kind": "capability",
+      "label": "checkout",
+      "excludes_any": ["whatsapp_only", "no_ordering"]
+    },
+    {
+      "id": "checkout_review",
+      "kind": "module",
+      "label": "Order placement"
+    },
+    {
+      "id": "catalog",
+      "kind": "capability",
+      "label": "catalog"
+    },
+    {
+      "id": "catalog_review",
+      "kind": "module",
+      "label": "Catalog maintenance"
+    },
+    {
+      "id": "booking",
+      "kind": "capability",
+      "label": "booking"
+    },
+    {
+      "id": "booking_review",
+      "kind": "module",
+      "label": "Booking management"
+    },
+    {
+      "id": "contact_form",
+      "kind": "capability",
+      "label": "contact_form"
+    },
+    {
+      "id": "contact_form_review",
+      "kind": "module",
+      "label": "Enquiry delivery"
+    },
+    {
+      "id": "payment_method",
+      "kind": "decision",
+      "label": "payment_method",
+      "question": "How should customers pay for orders?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "happy"
+    },
+    {
+      "id": "inventory_source",
+      "kind": "decision",
+      "label": "inventory_source",
+      "question": "How should stock availability be tracked before an order is accepted?",
+      "owner": "joint",
+      "severity": "high",
+      "scenario": "boundary"
+    },
+    {
+      "id": "refund_policy",
+      "kind": "decision",
+      "label": "refund_policy",
+      "question": "What cancellation or refund policy should apply to orders?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "alternate"
+    },
+    {
+      "id": "failed_payment",
+      "kind": "decision",
+      "label": "failed_payment",
+      "question": "What should a customer see when an online payment fails or is abandoned?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "answer_rule": "payment_method",
+      "answer_values": [
+        "online"
+      ]
+    },
+    {
+      "id": "cod_confirmation",
+      "kind": "decision",
+      "label": "cod_confirmation",
+      "question": "How should cash-on-delivery orders be confirmed before fulfillment?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "operational",
+      "answer_rule": "payment_method",
+      "answer_values": [
+        "cod"
+      ]
+    },
+    {
+      "id": "catalog_updates",
+      "kind": "decision",
+      "label": "catalog_updates",
+      "question": "Who will update product details after launch?",
+      "owner": "joint",
+      "severity": "medium",
+      "scenario": "operational"
+    },
+    {
+      "id": "booking_changes",
+      "kind": "decision",
+      "label": "booking_changes",
+      "question": "Can customers change or cancel a booking, and how?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "alternate"
+    },
+    {
+      "id": "booking_capacity",
+      "kind": "decision",
+      "label": "booking_capacity",
+      "question": "What should happen when a time slot is full?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "boundary"
+    },
+    {
+      "id": "enquiry_response",
+      "kind": "decision",
+      "label": "enquiry_response",
+      "question": "Should the visitor receive a confirmation after sending an enquiry?",
+      "owner": "client",
+      "severity": "low",
+      "scenario": "happy"
+    },
+    {
+      "id": "retry_strategy",
+      "kind": "decision",
+      "label": "retry_strategy",
+      "question": "How should internal retries be implemented?",
+      "owner": "freelancer",
+      "severity": "medium",
+      "scenario": "failure"
+    }
+  ],
+  "edges": [
+    [
+      "checkout",
+      "checkout_review"
+    ],
+    [
+      "catalog",
+      "catalog_review"
+    ],
+    [
+      "booking",
+      "booking_review"
+    ],
+    [
+      "contact_form",
+      "contact_form_review"
+    ],
+    [
+      "checkout_review",
+      "payment_method"
+    ],
+    [
+      "checkout_review",
+      "inventory_source"
+    ],
+    [
+      "checkout_review",
+      "refund_policy"
+    ],
+    [
+      "payment_method",
+      "failed_payment"
+    ],
+    [
+      "payment_method",
+      "cod_confirmation"
+    ],
+    [
+      "catalog_review",
+      "catalog_updates"
+    ],
+    [
+      "booking_review",
+      "booking_changes"
+    ],
+    [
+      "booking_review",
+      "booking_capacity"
+    ],
+    [
+      "contact_form_review",
+      "enquiry_response"
+    ],
+    [
+      "contact_form_review",
+      "retry_strategy"
+    ]
+  ]
+}

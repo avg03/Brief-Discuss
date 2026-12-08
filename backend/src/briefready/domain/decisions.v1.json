@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "decisions": [
+    {
+      "id": "site_pages",
+      "prompt": "Which pages or sections should the website include?",
+      "owner": "client",
+      "priority": 80,
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "content_owner",
+      "prompt": "Who will provide the text, images, and product or service details?",
+      "owner": "client",
+      "priority": 75,
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "hosting_owner",
+      "prompt": "Who will arrange the domain name and hosting?",
+      "owner": "joint",
+      "priority": 55,
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "timeline",
+      "prompt": "Is there a target launch date or event that affects the schedule?",
+      "owner": "client",
+      "priority": 50,
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "ordering_method",
+      "prompt": "How should customers place an order: on the site, by WhatsApp, or another way?",
+      "owner": "client",
+      "priority": 90,
+      "requires_all": [],
+      "requires_any": ["catalog", "online_ordering", "whatsapp_ordering", "checkout"],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "payment_method",
+      "prompt": "If customers check out on the site, which payment methods must it support?",
+      "owner": "client",
+      "priority": 85,
+      "requires_all": ["checkout"],
+      "requires_any": [],
+      "excludes_any": ["whatsapp_only"],
+      "after_answered": ["ordering_method"]
+    },
+    {
+      "id": "product_content",
+      "prompt": "Who will supply product names, prices, descriptions, and photos?",
+      "owner": "client",
+      "priority": 70,
+      "requires_all": ["catalog"],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "booking_process",
+      "prompt": "What should happen after someone submits a booking request?",
+      "owner": "client",
+      "priority": 72,
+      "requires_all": ["booking"],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "form_recipient",
+      "prompt": "Where should contact form enquiries be delivered?",
+      "owner": "client",
+      "priority": 65,
+      "requires_all": ["contact_form"],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    },
+    {
+      "id": "launch_criteria",
+      "prompt": "What must be working before you consider the website ready to launch?",
+      "owner": "joint",
+      "priority": 45,
+      "requires_all": [],
+      "requires_any": [],
+      "excludes_any": [],
+      "after_answered": []
+    }
+  ]
+}

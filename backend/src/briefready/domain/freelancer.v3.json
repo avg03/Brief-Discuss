@@ -1,0 +1,2546 @@
+{
+  "version": 3,
+  "nodes": [
+  {
+    "id": "booking_confirmation",
+    "kind": "capability",
+    "label": "Booking confirmations",
+    "category": "booking",
+    "description": "The project explicitly sends customers a confirmation after booking.",
+    "aliases": [
+      "booking confirmations",
+      "receive confirmations"
+    ],
+    "positive_examples": [
+      "Customers receive booking confirmations."
+    ],
+    "negative_examples": [
+      "Staff can view pending booking requests."
+    ]
+  },
+  {
+    "id": "booking_confirmation_channel",
+    "kind": "decision",
+    "label": "Choose how confirmations reach customers",
+    "capability": "booking_confirmation",
+    "review_dimension": "external_dependencies",
+    "question": "How should customers receive booking confirmations?",
+    "owner": "client",
+    "severity": "medium",
+    "scenario": "happy",
+    "category": "booking",
+    "description": "Select the channel for confirmed appointment notifications.",
+    "resolution_values": [
+      "Email",
+      "SMS",
+      "WhatsApp",
+      "Another explicit channel"
+    ],
+    "resolution_criteria": "The client identifies the channel used for booking confirmations.",
+    "reason": "The selected channel determines what contact details the booking form needs.",
+    "tasks": [
+      "Deliver the confirmed booking details."
+    ],
+    "scenario_details": [
+      "A customer completes an appointment booking."
+    ],
+    "resolution_patterns": [
+      "\\b(?:send|deliver) (?:booking )?confirmations? (?:via|by|through|with) (?:email|SMS|WhatsApp)\\b"
+    ]
+  },
+    {
+      "id": "checkout",
+      "kind": "capability",
+      "label": "checkout",
+      "excludes_any": [
+        "whatsapp_only",
+        "no_ordering"
+      ],
+      "category": "commerce",
+      "description": "Customers submit orders through the site",
+      "aliases": [
+        "checkout",
+        "check out",
+        "checkout on the site",
+        "place orders on the website"
+      ],
+      "positive_examples": [
+        "Customers check out on the website"
+      ],
+      "negative_examples": [
+        "Buyers order only through WhatsApp"
+      ],
+      "source": "https://docs.stripe.com/payments/payment-intents"
+    },
+    {
+      "id": "checkout_review",
+      "kind": "module",
+      "label": "Order placement"
+    },
+    {
+      "id": "catalog",
+      "kind": "capability",
+      "label": "catalog",
+      "category": "commerce",
+      "description": "Visitors browse a product collection",
+      "aliases": [
+        "catalog",
+        "product listing",
+        "product listings",
+        "products online"
+      ],
+      "positive_examples": [
+        "Show a searchable product catalog"
+      ],
+      "negative_examples": [
+        "Show our three service packages"
+      ],
+      "source": "https://woocommerce.com/document/managing-products/product-editor-settings/"
+    },
+    {
+      "id": "catalog_review",
+      "kind": "module",
+      "label": "Catalog maintenance"
+    },
+    {
+      "id": "booking",
+      "kind": "capability",
+      "label": "booking",
+      "category": "interactions",
+      "description": "Visitors reserve a time or service",
+      "aliases": [
+        "book an appointment",
+        "book a consultation",
+        "reserve an available time slot",
+        "schedule a service",
+        "appointment booking",
+        "reservation"
+      ],
+      "positive_examples": [
+        "Patients can reserve an available time slot"
+      ],
+      "negative_examples": [
+        "Publish business opening hours"
+      ],
+      "source": "https://site.cal.com/workflows"
+    },
+    {
+      "id": "booking_review",
+      "kind": "module",
+      "label": "Booking management"
+    },
+    {
+      "id": "contact_form",
+      "kind": "capability",
+      "label": "contact_form",
+      "category": "interactions",
+      "description": "Visitors submit an enquiry from the website",
+      "aliases": [
+        "contact form",
+        "enquiry form",
+        "inquiry form"
+      ],
+      "positive_examples": [
+        "Use a contact form for leads"
+      ],
+      "negative_examples": [
+        "List the office phone number"
+      ],
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "contact_form_review",
+      "kind": "module",
+      "label": "Enquiry delivery"
+    },
+    {
+      "id": "payment_method",
+      "capability": "checkout",
+      "review_dimension": "configuration",
+      "kind": "decision",
+      "label": "payment_method",
+      "question": "How should customers pay for orders?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "happy",
+      "category": "commerce",
+      "description": "Decide how customers pay",
+      "resolution_values": [
+        "Online",
+        "cash on delivery",
+        "another method"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer accept payment for the agreed scope.",
+      "tasks": [
+        "Accept payment"
+      ],
+      "scenario_details": [
+        "An order is ready for payment"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://docs.stripe.com/payments/payment-intents"
+    },
+    {
+      "id": "inventory_source",
+      "capability": "checkout",
+      "review_dimension": "data",
+      "kind": "decision",
+      "label": "inventory_source",
+      "question": "How should stock availability be tracked before an order is accepted?",
+      "owner": "joint",
+      "severity": "high",
+      "scenario": "boundary",
+      "category": "commerce",
+      "description": "Decide which stock record to trust",
+      "resolution_values": [
+        "Store-managed stock",
+        "existing stock source"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer check stock before accepting an order for the agreed scope.",
+      "tasks": [
+        "Check stock before accepting an order"
+      ],
+      "scenario_details": [
+        "Two buyers request the last unit"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://help.shopify.com/en/manual/inventory-and-locations"
+    },
+    {
+      "id": "refund_policy",
+      "capability": "checkout",
+      "review_dimension": "lifecycle",
+      "kind": "decision",
+      "label": "refund_policy",
+      "question": "What cancellation or refund policy should apply to orders?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "alternate",
+      "category": "commerce",
+      "description": "Agree the order cancellation and refund policy",
+      "resolution_values": [
+        "Policy and exceptions specified"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer handle order reversals for the agreed scope.",
+      "tasks": [
+        "Handle order reversals"
+      ],
+      "scenario_details": [
+        "An order is cancelled after purchase"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://docs.stripe.com/refunds"
+    },
+    {
+      "id": "failed_payment",
+      "capability": "checkout",
+      "review_dimension": "failure_handling",
+      "kind": "decision",
+      "label": "failed_payment",
+      "question": "What should a customer see when an online payment fails or is abandoned?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "answer_rule": "payment_method",
+      "answer_values": [
+        "online"
+      ],
+      "category": "commerce",
+      "description": "Agree customer-facing behavior for failed payments",
+      "resolution_values": [
+        "Retry",
+        "choose another payment method",
+        "contact support"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer recover failed payments for the agreed scope.",
+      "tasks": [
+        "Recover failed payments"
+      ],
+      "scenario_details": [
+        "A payment does not complete"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://docs.stripe.com/payments/payment-intents"
+    },
+    {
+      "id": "cod_confirmation",
+      "capability": "checkout",
+      "review_dimension": "workflow",
+      "kind": "decision",
+      "label": "cod_confirmation",
+      "question": "How should cash-on-delivery orders be confirmed before fulfillment?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "operational",
+      "answer_rule": "payment_method",
+      "answer_values": [
+        "cod"
+      ],
+      "category": "commerce",
+      "description": "Agree how cash-on-delivery orders are confirmed",
+      "resolution_values": [
+        "Automatic",
+        "staff confirmation",
+        "another process"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer confirm cash-on-delivery orders for the agreed scope.",
+      "tasks": [
+        "Confirm cash-on-delivery orders"
+      ],
+      "scenario_details": [
+        "A cash-on-delivery order might be invalid"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://docs.stripe.com/payments/payment-intents"
+    },
+    {
+      "id": "catalog_updates",
+      "capability": "catalog",
+      "review_dimension": "responsibilities",
+      "kind": "decision",
+      "label": "catalog_updates",
+      "question": "Who will update product details after launch?",
+      "owner": "joint",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "commerce",
+      "description": "Assign responsibility for product updates",
+      "resolution_values": [
+        "Client",
+        "freelancer",
+        "named team"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer keep the product catalog current for the agreed scope.",
+      "tasks": [
+        "Keep the product catalog current"
+      ],
+      "scenario_details": [
+        "A product detail needs updating"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://woocommerce.com/document/managing-products/product-editor-settings/"
+    },
+    {
+      "id": "booking_changes",
+      "capability": "booking",
+      "review_dimension": "lifecycle",
+      "kind": "decision",
+      "label": "booking_changes",
+      "question": "Can customers change or cancel a booking, and how?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "alternate",
+      "category": "interactions",
+      "description": "Agree cancellation and rescheduling rules",
+      "resolution_values": [
+        "Self-service",
+        "staff-managed",
+        "unavailable"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer process appointment changes for the agreed scope.",
+      "tasks": [
+        "Process appointment changes"
+      ],
+      "scenario_details": [
+        "A customer needs to reschedule"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 5,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://site.cal.com/workflows"
+    },
+    {
+      "id": "booking_capacity",
+      "capability": "booking",
+      "review_dimension": "business_rules",
+      "kind": "decision",
+      "label": "booking_capacity",
+      "question": "What should happen when a time slot is full?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "boundary",
+      "category": "interactions",
+      "description": "Agree what happens when capacity is reached",
+      "resolution_values": [
+        "Offer alternative",
+        "waitlist",
+        "stop bookings"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer handle unavailable time slots for the agreed scope.",
+      "tasks": [
+        "Handle unavailable time slots"
+      ],
+      "scenario_details": [
+        "A requested slot is already full"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 5,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://site.cal.com/workflows"
+    },
+    {
+      "id": "enquiry_response",
+      "capability": "contact_form",
+      "review_dimension": "workflow",
+      "kind": "decision",
+      "label": "enquiry_response",
+      "question": "Should the visitor receive a confirmation after sending an enquiry?",
+      "owner": "client",
+      "severity": "low",
+      "scenario": "happy",
+      "category": "interactions",
+      "description": "Agree whether to acknowledge incoming enquiries",
+      "resolution_values": [
+        "Send acknowledgement",
+        "no acknowledgement"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer acknowledge an enquiry for the agreed scope.",
+      "tasks": [
+        "Acknowledge an enquiry"
+      ],
+      "scenario_details": [
+        "A visitor submits a valid enquiry"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 5,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "retry_strategy",
+      "capability": "contact_form",
+      "review_dimension": "failure_handling",
+      "kind": "decision",
+      "label": "retry_strategy",
+      "question": "How should internal retries be implemented?",
+      "owner": "freelancer",
+      "severity": "medium",
+      "scenario": "failure",
+      "category": "interactions",
+      "description": "Choose internal delivery retry behavior",
+      "resolution_values": [
+        "Freelancer selects approach"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer implement resilient delivery for the agreed scope.",
+      "tasks": [
+        "Implement resilient delivery"
+      ],
+      "scenario_details": [
+        "An enquiry delivery attempt fails"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 5,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      }
+    },
+    {
+      "id": "navigation",
+      "kind": "capability",
+      "label": "Publish and arrange site pages and navigation",
+      "category": "structure",
+      "description": "Publish and arrange site pages and navigation",
+      "aliases": [
+        "main navigation",
+        "site navigation",
+        "site menu",
+        "main menu",
+        "navigation menu"
+      ],
+      "positive_examples": [
+        "Put the services pages in the main navigation"
+      ],
+      "negative_examples": [
+        "A standalone landing page"
+      ],
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "site_search",
+      "kind": "capability",
+      "label": "Visitors search published content",
+      "category": "structure",
+      "description": "Visitors search published content",
+      "aliases": [
+        "site search",
+        "website search",
+        "search the website"
+      ],
+      "positive_examples": [
+        "Users need site search"
+      ],
+      "negative_examples": [
+        "Optimize the site for search engines"
+      ],
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "multilingual",
+      "kind": "capability",
+      "label": "Publish site content in more than one language",
+      "category": "structure",
+      "description": "Publish site content in more than one language",
+      "aliases": [
+        "multilingual",
+        "English and Hindi",
+        "translated pages",
+        "language switcher"
+      ],
+      "positive_examples": [
+        "Publish a multilingual website"
+      ],
+      "negative_examples": [
+        "Staff speak two languages"
+      ],
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "responsive",
+      "kind": "capability",
+      "label": "Layouts adapt to small screens or device sizes",
+      "category": "structure",
+      "description": "Layouts adapt to small screens or device sizes",
+      "aliases": [
+        "responsive layout",
+        "mobile friendly",
+        "mobile-friendly"
+      ],
+      "positive_examples": [
+        "The site needs a responsive layout"
+      ],
+      "negative_examples": [
+        "Send SMS to mobile devices"
+      ],
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "branding",
+      "kind": "capability",
+      "label": "Apply a supplied visual identity",
+      "category": "design",
+      "description": "Apply a supplied visual identity",
+      "aliases": [
+        "brand guidelines",
+        "brand assets",
+        "brand identity",
+        "our logo"
+      ],
+      "positive_examples": [
+        "Use our logo and brand guidelines"
+      ],
+      "negative_examples": [
+        "We have a registered business"
+      ]
+    },
+    {
+      "id": "accessibility",
+      "kind": "capability",
+      "label": "Meet explicitly requested accessible behavior",
+      "category": "design",
+      "description": "Meet explicitly requested accessible behavior",
+      "aliases": [
+        "WCAG",
+        "accessibility requirements",
+        "screen readers",
+        "keyboard accessibility"
+      ],
+      "positive_examples": [
+        "The site must meet WCAG"
+      ],
+      "negative_examples": [
+        "The freelancer should have access to hosting"
+      ],
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "portfolio",
+      "kind": "capability",
+      "label": "Publish a showcase of work or media",
+      "category": "content",
+      "description": "Publish a showcase of work or media",
+      "aliases": [
+        "portfolio site",
+        "photography portfolio",
+        "portfolio gallery",
+        "project gallery"
+      ],
+      "positive_examples": [
+        "Build a photography portfolio with a gallery"
+      ],
+      "negative_examples": [
+        "Link to our existing portfolio"
+      ]
+    },
+    {
+      "id": "cms",
+      "kind": "capability",
+      "label": "Let authorized staff manage site content",
+      "category": "content",
+      "description": "Let authorized staff manage site content",
+      "aliases": [
+        "CMS",
+        "content management system",
+        "edit and publish website articles",
+        "edit website content",
+        "update the website ourselves"
+      ],
+      "positive_examples": [
+        "Staff can publish articles through a CMS"
+      ],
+      "negative_examples": [
+        "Freelancer submits one static page"
+      ],
+      "source": "https://wordpress.org/documentation/article/roles-and-capabilities/"
+    },
+    {
+      "id": "product_variants",
+      "kind": "capability",
+      "label": "Offer selectable variations of a product",
+      "category": "commerce",
+      "description": "Offer selectable variations of a product",
+      "aliases": [
+        "product variants",
+        "size and color variants",
+        "product variations",
+        "size and colour variants"
+      ],
+      "positive_examples": [
+        "Sell size and color variants"
+      ],
+      "negative_examples": [
+        "Different standalone products"
+      ],
+      "source": "https://woocommerce.com/document/managing-products/product-editor-settings/"
+    },
+    {
+      "id": "inventory_tracking",
+      "kind": "capability",
+      "label": "Track available product quantities",
+      "category": "commerce",
+      "description": "Track available product quantities",
+      "aliases": [
+        "track inventory",
+        "inventory tracking",
+        "stock management",
+        "track stock"
+      ],
+      "positive_examples": [
+        "We track inventory"
+      ],
+      "negative_examples": [
+        "Show product images only"
+      ],
+      "source": "https://help.shopify.com/en/manual/inventory-and-locations"
+    },
+    {
+      "id": "payments",
+      "kind": "capability",
+      "label": "Accept an online payment",
+      "category": "commerce",
+      "description": "Accept an online payment",
+      "aliases": [
+        "accept online payment",
+        "online payments",
+        "pay by card online",
+        "accept Stripe payments"
+      ],
+      "positive_examples": [
+        "We accept online payment"
+      ],
+      "negative_examples": [
+        "The store only accepts cash on delivery"
+      ],
+      "source": "https://docs.stripe.com/payments/payment-intents"
+    },
+    {
+      "id": "delivery",
+      "kind": "capability",
+      "label": "Fulfill orders through shipping or delivery",
+      "category": "commerce",
+      "description": "Fulfill orders through shipping or delivery",
+      "aliases": [
+        "ship orders",
+        "shipping",
+        "deliver orders",
+        "home delivery"
+      ],
+      "positive_examples": [
+        "Ship orders to customers"
+      ],
+      "negative_examples": [
+        "Deliver the project by Friday"
+      ],
+      "source": "https://help.shopify.com/en/manual/fulfillment/setup/shipping-profiles"
+    },
+    {
+      "id": "discounts",
+      "kind": "capability",
+      "label": "Apply promotions or discount codes",
+      "category": "commerce",
+      "description": "Apply promotions or discount codes",
+      "aliases": [
+        "discount codes",
+        "coupon codes",
+        "promotional codes"
+      ],
+      "positive_examples": [
+        "Support discount codes"
+      ],
+      "negative_examples": [
+        "Publish fixed product prices"
+      ],
+      "source": "https://help.shopify.com/en/manual/discounts"
+    },
+    {
+      "id": "returns",
+      "kind": "capability",
+      "label": "Process product returns or exchanges",
+      "category": "commerce",
+      "description": "Process product returns or exchanges",
+      "aliases": [
+        "product returns",
+        "return merchandise",
+        "handle exchanges"
+      ],
+      "positive_examples": [
+        "Support product returns"
+      ],
+      "negative_examples": [
+        "Return visitors to the home page"
+      ],
+      "source": "https://docs.stripe.com/refunds"
+    },
+    {
+      "id": "accounts",
+      "kind": "capability",
+      "label": "Visitors authenticate into a customer account",
+      "category": "users",
+      "description": "Visitors authenticate into a customer account",
+      "aliases": [
+        "customer accounts",
+        "user accounts",
+        "create accounts",
+        "sign in",
+        "log in"
+      ],
+      "positive_examples": [
+        "Customers can create accounts and sign in"
+      ],
+      "negative_examples": [
+        "Visitors use guest checkout"
+      ],
+      "source": "https://wordpress.org/documentation/article/roles-and-capabilities/"
+    },
+    {
+      "id": "subscriptions",
+      "kind": "capability",
+      "label": "Visitors opt in to an ongoing subscription",
+      "category": "interactions",
+      "description": "Visitors opt in to an ongoing subscription",
+      "aliases": [
+        "newsletter subscription",
+        "newsletter signup",
+        "mailing list signup"
+      ],
+      "positive_examples": [
+        "Add a newsletter subscription"
+      ],
+      "negative_examples": [
+        "Email a single enquiry response"
+      ]
+    },
+    {
+      "id": "notifications",
+      "kind": "capability",
+      "label": "Send event-driven updates or reminders",
+      "category": "interactions",
+      "description": "Send event-driven updates or reminders",
+      "aliases": [
+        "SMS reminders",
+        "email reminders",
+        "send notifications",
+        "customer notifications"
+      ],
+      "positive_examples": [
+        "Send SMS reminders to customers"
+      ],
+      "negative_examples": [
+        "List the phone number on a page"
+      ],
+      "source": "https://site.cal.com/workflows"
+    },
+    {
+      "id": "crm",
+      "kind": "capability",
+      "label": "Send or synchronize business records with a CRM",
+      "category": "integrations",
+      "description": "Send or synchronize business records with a CRM",
+      "aliases": [
+        "our CRM",
+        "CRM integration",
+        "sync leads",
+        "HubSpot"
+      ],
+      "positive_examples": [
+        "Connect our enquiry form to our CRM"
+      ],
+      "negative_examples": [
+        "List a phone number for leads"
+      ],
+      "source": "https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide"
+    },
+    {
+      "id": "analytics",
+      "kind": "capability",
+      "label": "Measure website interactions",
+      "category": "integrations",
+      "description": "Measure website interactions",
+      "aliases": [
+        "website analytics",
+        "Google Analytics",
+        "track conversions",
+        "analytics tracking"
+      ],
+      "positive_examples": [
+        "Set up website analytics"
+      ],
+      "negative_examples": [
+        "Include an analytics dashboard screenshot"
+      ],
+      "source": "https://support.google.com/analytics/answer/9322688"
+    },
+    {
+      "id": "email_service",
+      "kind": "capability",
+      "label": "Connect an email delivery or campaign service",
+      "category": "integrations",
+      "description": "Connect an email delivery or campaign service",
+      "aliases": [
+        "email marketing",
+        "email service",
+        "Mailchimp"
+      ],
+      "positive_examples": [
+        "Add email marketing"
+      ],
+      "negative_examples": [
+        "Show an email address on the site"
+      ]
+    },
+    {
+      "id": "hosting",
+      "kind": "capability",
+      "label": "Deploy or connect a domain using hosting accounts",
+      "category": "infrastructure",
+      "description": "Deploy or connect a domain using hosting accounts",
+      "aliases": [
+        "hosting account",
+        "connect our domain",
+        "domain migration",
+        "website hosting"
+      ],
+      "positive_examples": [
+        "Deploy to our hosting account and connect our domain"
+      ],
+      "negative_examples": [
+        "We already have a business name"
+      ],
+      "source": "https://wordpress.org/documentation/article/moving-wordpress/"
+    },
+    {
+      "id": "maintenance",
+      "kind": "capability",
+      "label": "Operate or support the site after launch",
+      "category": "operations",
+      "description": "Operate or support the site after launch",
+      "aliases": [
+        "maintenance",
+        "site backups",
+        "backups",
+        "post-launch support"
+      ],
+      "positive_examples": [
+        "We need maintenance and backups after launch"
+      ],
+      "negative_examples": [
+        "Provide one deployment only"
+      ],
+      "source": "https://wordpress.org/documentation/article/wordpress-backups/"
+    },
+    {
+      "id": "handover",
+      "kind": "capability",
+      "label": "Hand over the project or meet an explicit release milestone",
+      "category": "delivery",
+      "description": "Hand over the project or meet an explicit release milestone",
+      "aliases": [
+        "launch deadline",
+        "handover",
+        "acceptance criteria",
+        "go-live deadline"
+      ],
+      "positive_examples": [
+        "The launch deadline is our opening day"
+      ],
+      "negative_examples": [
+        "We would like a modern layout"
+      ]
+    },
+    {
+      "id": "registration",
+      "kind": "capability",
+      "label": "Visitors register for an event",
+      "category": "interactions",
+      "description": "Visitors register for an event",
+      "aliases": [
+        "event registration",
+        "registration form",
+        "register for the event"
+      ],
+      "positive_examples": [
+        "Visitors register for the event"
+      ],
+      "negative_examples": [
+        "Visitors create general customer accounts"
+      ]
+    },
+    {
+      "id": "online_ordering",
+      "kind": "capability",
+      "label": "Accept an order without presuming a payment method",
+      "category": "commerce",
+      "description": "Accept an order without presuming a payment method",
+      "aliases": [
+        "place orders online",
+        "order through the site",
+        "order on the website"
+      ],
+      "positive_examples": [
+        "Customers place orders online"
+      ],
+      "negative_examples": [
+        "Visitors only browse products"
+      ],
+      "source": "https://woocommerce.com/document/managing-products/product-editor-settings/"
+    },
+    {
+      "id": "whatsapp_ordering",
+      "kind": "capability",
+      "label": "Customers submit orders via WhatsApp",
+      "category": "commerce",
+      "description": "Customers submit orders via WhatsApp",
+      "aliases": [
+        "orders go through WhatsApp",
+        "order via WhatsApp",
+        "WhatsApp orders"
+      ],
+      "positive_examples": [
+        "All orders go through WhatsApp"
+      ],
+      "negative_examples": [
+        "Link WhatsApp for general questions"
+      ]
+    },
+    {
+      "id": "booking_service_duration",
+      "capability": "booking",
+      "review_dimension": "business_rules",
+      "kind": "decision",
+      "label": "Set reservable time windows",
+      "question": "Which services need different appointment lengths?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "interactions",
+      "description": "Set reservable time windows",
+      "resolution_values": [
+        "Fixed duration",
+        "per-service duration"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer set reservable time windows for the agreed scope.",
+      "tasks": [
+        "Set reservable time windows"
+      ],
+      "scenario_details": [
+        "One service takes longer than another"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 5,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "resolution_patterns": [
+        "(?:all services|each appointment) (?:lasts?|takes?) \\d+ (?:minutes|hours)"
+      ],
+      "source": "https://site.cal.com/workflows"
+    },
+    {
+      "id": "booking_staff_availability",
+      "capability": "booking",
+      "review_dimension": "responsibilities",
+      "kind": "decision",
+      "label": "Maintain staff availability",
+      "question": "Who sets and updates each team member’s availability?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "interactions",
+      "description": "Maintain staff availability",
+      "resolution_values": [
+        "One coordinator",
+        "individual staff",
+        "another owner"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer maintain staff availability for the agreed scope.",
+      "tasks": [
+        "Maintain staff availability"
+      ],
+      "scenario_details": [
+        "A staff member is absent"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 5,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://site.cal.com/workflows"
+    },
+    {
+      "id": "form_recipient",
+      "capability": "contact_form",
+      "review_dimension": "responsibilities",
+      "kind": "decision",
+      "label": "Route submitted enquiries",
+      "question": "Who should receive enquiries, and do any enquiry types go to a different person?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "interactions",
+      "description": "Route submitted enquiries",
+      "resolution_values": [
+        "One recipient",
+        "routing by enquiry type"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer route submitted enquiries for the agreed scope.",
+      "tasks": [
+        "Route submitted enquiries"
+      ],
+      "scenario_details": [
+        "An enquiry relates to a specialist team"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 5,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "navigation_review",
+      "kind": "module",
+      "label": "Organize the main menu"
+    },
+    {
+      "id": "navigation_priority",
+      "capability": "navigation",
+      "review_dimension": "workflow",
+      "kind": "decision",
+      "label": "Organize the main menu",
+      "question": "Which pages or actions should visitors reach directly from the main menu?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "structure",
+      "description": "Organize the main menu",
+      "resolution_values": [
+        "Primary destinations named",
+        "secondary destinations named"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer organize the main menu for the agreed scope.",
+      "tasks": [
+        "Organize the main menu"
+      ],
+      "scenario_details": [
+        "A first-time visitor looks for the primary action"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "site_search_review",
+      "kind": "module",
+      "label": "Select searchable content"
+    },
+    {
+      "id": "search_content_scope",
+      "capability": "site_search",
+      "review_dimension": "data",
+      "kind": "decision",
+      "label": "Select searchable content",
+      "question": "Which parts of the site should appear in search results?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "structure",
+      "description": "Select searchable content",
+      "resolution_values": [
+        "All public content",
+        "specified content types"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer select searchable content for the agreed scope.",
+      "tasks": [
+        "Select searchable content"
+      ],
+      "scenario_details": [
+        "A visitor searches for a page that should be private"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "multilingual_review",
+      "kind": "module",
+      "label": "Keep language versions in sync"
+    },
+    {
+      "id": "translation_owner",
+      "capability": "multilingual",
+      "review_dimension": "responsibilities",
+      "kind": "decision",
+      "label": "Keep language versions in sync",
+      "question": "Who will provide and update translations when content changes?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "structure",
+      "description": "Keep language versions in sync",
+      "resolution_values": [
+        "Client",
+        "freelancer",
+        "translation partner"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer keep language versions in sync for the agreed scope.",
+      "tasks": [
+        "Keep language versions in sync"
+      ],
+      "scenario_details": [
+        "A page changes after translation"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "responsive_review",
+      "kind": "module",
+      "label": "Review the responsive site"
+    },
+    {
+      "id": "responsive_acceptance",
+      "capability": "responsive",
+      "review_dimension": "acceptance",
+      "kind": "decision",
+      "label": "Review the responsive site",
+      "question": "Which mobile layouts or key tasks should we check together before launch?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "structure",
+      "description": "Review the responsive site",
+      "resolution_values": [
+        "Agreed devices or viewport sizes and tasks"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer review the responsive site for the agreed scope.",
+      "tasks": [
+        "Review the responsive site"
+      ],
+      "scenario_details": [
+        "A narrow screen displays a long form"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "branding_review",
+      "kind": "module",
+      "label": "Apply approved brand assets"
+    },
+    {
+      "id": "brand_asset_approval",
+      "capability": "branding",
+      "review_dimension": "responsibilities",
+      "kind": "decision",
+      "label": "Apply approved brand assets",
+      "question": "Which brand files are approved for use, and who approves changes?",
+      "owner": "joint",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "design",
+      "description": "Apply approved brand assets",
+      "resolution_values": [
+        "Approved assets and approver named"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer apply approved brand assets for the agreed scope.",
+      "tasks": [
+        "Apply approved brand assets"
+      ],
+      "scenario_details": [
+        "The logo file is unavailable in a usable format"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      }
+    },
+    {
+      "id": "accessibility_review",
+      "kind": "module",
+      "label": "Agree accessibility checks"
+    },
+    {
+      "id": "accessibility_acceptance",
+      "capability": "accessibility",
+      "review_dimension": "acceptance",
+      "kind": "decision",
+      "label": "Agree accessibility checks",
+      "question": "Which accessibility standard or checks must the site meet at handover?",
+      "owner": "joint",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "design",
+      "description": "Agree accessibility checks",
+      "resolution_values": [
+        "Required standard and level",
+        "acceptance checks defined"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer agree accessibility checks for the agreed scope.",
+      "tasks": [
+        "Agree accessibility checks"
+      ],
+      "scenario_details": [
+        "A keyboard user completes the main task"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://www.w3.org/TR/WCAG22/"
+    },
+    {
+      "id": "portfolio_review",
+      "kind": "module",
+      "label": "Select publishable media"
+    },
+    {
+      "id": "portfolio_media_rights",
+      "capability": "portfolio",
+      "review_dimension": "permissions",
+      "kind": "decision",
+      "label": "Select publishable media",
+      "question": "Which photos or projects are cleared for public display?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "content",
+      "description": "Select publishable media",
+      "resolution_values": [
+        "Approved portfolio items",
+        "exceptions named"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer select publishable media for the agreed scope.",
+      "tasks": [
+        "Select publishable media"
+      ],
+      "scenario_details": [
+        "A project includes a client image that needs approval"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      }
+    },
+    {
+      "id": "cms_review",
+      "kind": "module",
+      "label": "Configure the editorial workflow"
+    },
+    {
+      "id": "cms_publishing_roles",
+      "capability": "cms",
+      "review_dimension": "permissions",
+      "kind": "decision",
+      "label": "Configure the editorial workflow",
+      "question": "Who can edit content, and who can publish it?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "content",
+      "description": "Configure the editorial workflow",
+      "resolution_values": [
+        "Editors publish",
+        "separate approval",
+        "named roles"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer configure the editorial workflow for the agreed scope.",
+      "tasks": [
+        "Configure the editorial workflow"
+      ],
+      "scenario_details": [
+        "A contributor submits a draft for review"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "resolution_patterns": [
+        "(?:only )?(?:the )?\\w+ (?:can|may) publish(?: website)? (?:articles|content|pages)"
+      ],
+      "source": "https://wordpress.org/documentation/article/roles-and-capabilities/"
+    },
+    {
+      "id": "cms_media_owner",
+      "capability": "cms",
+      "review_dimension": "responsibilities",
+      "kind": "decision",
+      "label": "Assign responsibility for media",
+      "question": "Who provides and maintains the images or documents editors will upload?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "content",
+      "description": "Assign responsibility for media",
+      "resolution_values": [
+        "Client",
+        "freelancer",
+        "shared"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer assign responsibility for media for the agreed scope.",
+      "tasks": [
+        "Assign responsibility for media"
+      ],
+      "scenario_details": [
+        "An editor needs an asset that has not been supplied"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://wordpress.org/documentation/article/roles-and-capabilities/"
+    },
+    {
+      "id": "product_variants_review",
+      "kind": "module",
+      "label": "Set stock rules for product options"
+    },
+    {
+      "id": "variant_inventory_management",
+      "capability": "product_variants",
+      "review_dimension": "business_rules",
+      "kind": "decision",
+      "label": "Set stock rules for product options",
+      "question": "Should stock be tracked separately for each size and color or shared across variants?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "commerce",
+      "description": "Set stock rules for product options",
+      "resolution_values": [
+        "Shared inventory",
+        "per-variant inventory"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer set stock rules for product options for the agreed scope.",
+      "tasks": [
+        "Set stock rules for product options"
+      ],
+      "scenario_details": [
+        "One size sells out while another remains available"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "resolution_patterns": [
+        "(?:track|manage) (?:stock|inventory) (?:separately )?(?:for|by|per) (?:each )?variant",
+        "\\bshared inventory across variants\\b"
+      ],
+      "requires_capabilities": [
+        "inventory_tracking"
+      ],
+      "source": "https://woocommerce.com/document/managing-products/product-editor-settings/"
+    },
+    {
+      "id": "delivery_review",
+      "kind": "module",
+      "label": "Define delivery coverage"
+    },
+    {
+      "id": "delivery_regions",
+      "capability": "delivery",
+      "review_dimension": "constraints",
+      "kind": "decision",
+      "label": "Define delivery coverage",
+      "question": "Where can orders be shipped?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "commerce",
+      "description": "Define delivery coverage",
+      "resolution_values": [
+        "Named regions or postcodes",
+        "excluded locations"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer define delivery coverage for the agreed scope.",
+      "tasks": [
+        "Define delivery coverage"
+      ],
+      "scenario_details": [
+        "A buyer enters an address outside the delivery area"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://help.shopify.com/en/manual/fulfillment/setup/shipping-profiles"
+    },
+    {
+      "id": "shipping_exceptions",
+      "capability": "delivery",
+      "review_dimension": "constraints",
+      "kind": "decision",
+      "label": "Set shipping exceptions",
+      "question": "Do any products or locations need special shipping rules?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "commerce",
+      "description": "Set shipping exceptions",
+      "resolution_values": [
+        "Standard rules",
+        "specified exceptions"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer set shipping exceptions for the agreed scope.",
+      "tasks": [
+        "Set shipping exceptions"
+      ],
+      "scenario_details": [
+        "A fragile product needs a different shipping option"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://help.shopify.com/en/manual/fulfillment/setup/shipping-profiles"
+    },
+    {
+      "id": "discounts_review",
+      "kind": "module",
+      "label": "Set promotion eligibility"
+    },
+    {
+      "id": "discount_eligibility",
+      "capability": "discounts",
+      "review_dimension": "business_rules",
+      "kind": "decision",
+      "label": "Set promotion eligibility",
+      "question": "Who can use a discount code, and which orders qualify?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "commerce",
+      "description": "Set promotion eligibility",
+      "resolution_values": [
+        "Eligible customers, dates and products specified"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer set promotion eligibility for the agreed scope.",
+      "tasks": [
+        "Set promotion eligibility"
+      ],
+      "scenario_details": [
+        "A customer uses a code on an excluded item"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://help.shopify.com/en/manual/discounts"
+    },
+    {
+      "id": "returns_review",
+      "kind": "module",
+      "label": "Handle product returns"
+    },
+    {
+      "id": "return_eligibility",
+      "capability": "returns",
+      "review_dimension": "business_rules",
+      "kind": "decision",
+      "label": "Handle product returns",
+      "question": "Which products can be returned, and how long do customers have?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "commerce",
+      "description": "Handle product returns",
+      "resolution_values": [
+        "Return window and excluded items specified"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer handle product returns for the agreed scope.",
+      "tasks": [
+        "Handle product returns"
+      ],
+      "scenario_details": [
+        "A customer requests a return outside the window"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "resolution_patterns": [
+        "\\breturns? (?:are )?(?:allowed|accepted) within \\d+ days\\b"
+      ],
+      "source": "https://docs.stripe.com/refunds"
+    },
+    {
+      "id": "accounts_review",
+      "kind": "module",
+      "label": "Decide customer account access"
+    },
+    {
+      "id": "account_access",
+      "capability": "accounts",
+      "review_dimension": "permissions",
+      "kind": "decision",
+      "label": "Decide customer account access",
+      "question": "What can customers access once they sign in?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "users",
+      "description": "Decide customer account access",
+      "resolution_values": [
+        "Features or information by role specified"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer decide customer account access for the agreed scope.",
+      "tasks": [
+        "Decide customer account access"
+      ],
+      "scenario_details": [
+        "A signed-in customer opens account-only content"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://wordpress.org/documentation/article/roles-and-capabilities/"
+    },
+    {
+      "id": "account_recovery",
+      "capability": "accounts",
+      "review_dimension": "failure_handling",
+      "kind": "decision",
+      "label": "Agree account recovery behavior",
+      "question": "What should customers do if they can no longer access their account?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "users",
+      "description": "Agree account recovery behavior",
+      "resolution_values": [
+        "Self-service recovery",
+        "request support"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer agree account recovery behavior for the agreed scope.",
+      "tasks": [
+        "Agree account recovery behavior"
+      ],
+      "scenario_details": [
+        "A customer loses access to their registered email"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://wordpress.org/documentation/article/roles-and-capabilities/"
+    },
+    {
+      "id": "subscriptions_review",
+      "kind": "module",
+      "label": "Manage subscriptions"
+    },
+    {
+      "id": "subscription_lifecycle",
+      "capability": "subscriptions",
+      "review_dimension": "lifecycle",
+      "kind": "decision",
+      "label": "Manage subscriptions",
+      "question": "How should someone subscribe or unsubscribe, and who handles any requests they cannot complete?",
+      "owner": "client",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "interactions",
+      "description": "Manage subscriptions",
+      "resolution_values": [
+        "Self-service steps or staff contact defined"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer manage subscriptions for the agreed scope.",
+      "tasks": [
+        "Manage subscriptions"
+      ],
+      "scenario_details": [
+        "A subscriber wants to stop receiving emails"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 5,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      }
+    },
+    {
+      "id": "notifications_review",
+      "kind": "module",
+      "label": "Configure message triggers"
+    },
+    {
+      "id": "notification_preferences",
+      "capability": "notifications",
+      "review_dimension": "workflow",
+      "kind": "decision",
+      "label": "Configure message triggers",
+      "question": "Which events need a notification, and who should receive it?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "interactions",
+      "description": "Configure message triggers",
+      "resolution_values": [
+        "Events and recipients named"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer configure message triggers for the agreed scope.",
+      "tasks": [
+        "Configure message triggers"
+      ],
+      "scenario_details": [
+        "An event changes after a message was sent"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 5,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://site.cal.com/workflows"
+    },
+    {
+      "id": "crm_review",
+      "kind": "module",
+      "label": "Handle repeat contacts"
+    },
+    {
+      "id": "crm_record_routing",
+      "capability": "crm",
+      "review_dimension": "data",
+      "kind": "decision",
+      "label": "Handle repeat contacts",
+      "question": "What should happen if an enquiry matches an existing CRM contact?",
+      "owner": "joint",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "integrations",
+      "description": "Handle repeat contacts",
+      "resolution_values": [
+        "Update the existing contact",
+        "send for review",
+        "another rule"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer handle repeat contacts for the agreed scope.",
+      "tasks": [
+        "Handle repeat contacts"
+      ],
+      "scenario_details": [
+        "A known lead submits another enquiry"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide"
+    },
+    {
+      "id": "analytics_review",
+      "kind": "module",
+      "label": "Choose analytics events"
+    },
+    {
+      "id": "analytics_goals",
+      "capability": "analytics",
+      "review_dimension": "configuration",
+      "kind": "decision",
+      "label": "Choose analytics events",
+      "question": "Which actions should analytics measure for the business?",
+      "owner": "joint",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "integrations",
+      "description": "Choose analytics events",
+      "resolution_values": [
+        "Named business events and measures"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer choose analytics events for the agreed scope.",
+      "tasks": [
+        "Choose analytics events"
+      ],
+      "scenario_details": [
+        "A user completes the primary action"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://support.google.com/analytics/answer/9322688"
+    },
+    {
+      "id": "email_service_review",
+      "kind": "module",
+      "label": "Set ownership and sender permissions"
+    },
+    {
+      "id": "email_account_owner",
+      "capability": "email_service",
+      "review_dimension": "external_dependencies",
+      "kind": "decision",
+      "label": "Set ownership and sender permissions",
+      "question": "Who will own the email service account and approve the sender address?",
+      "owner": "joint",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "integrations",
+      "description": "Set ownership and sender permissions",
+      "resolution_values": [
+        "Client",
+        "freelancer during setup",
+        "named account owner"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer set ownership and sender permissions for the agreed scope.",
+      "tasks": [
+        "Set ownership and sender permissions"
+      ],
+      "scenario_details": [
+        "The sender address needs to be verified"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 3,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      }
+    },
+    {
+      "id": "hosting_review",
+      "kind": "module",
+      "label": "Arrange hosting access"
+    },
+    {
+      "id": "hosting_account_access",
+      "capability": "hosting",
+      "review_dimension": "permissions",
+      "kind": "decision",
+      "label": "Arrange hosting access",
+      "question": "Who can grant the freelancer access to the hosting account?",
+      "owner": "joint",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "infrastructure",
+      "description": "Arrange hosting access",
+      "resolution_values": [
+        "Named account owner or authorized administrator"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer arrange hosting access for the agreed scope.",
+      "tasks": [
+        "Arrange hosting access"
+      ],
+      "scenario_details": [
+        "The existing host is managed by a third party"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 5,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://wordpress.org/documentation/article/moving-wordpress/"
+    },
+    {
+      "id": "domain_cutover",
+      "capability": "hosting",
+      "review_dimension": "external_dependencies",
+      "kind": "decision",
+      "label": "Plan the domain cutover",
+      "question": "Who can approve the domain switch, and when can it happen?",
+      "owner": "joint",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "infrastructure",
+      "description": "Plan the domain cutover",
+      "resolution_values": [
+        "Named approver and permitted cutover window"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer plan the domain cutover for the agreed scope.",
+      "tasks": [
+        "Plan the domain cutover"
+      ],
+      "scenario_details": [
+        "An existing site is still receiving traffic"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 5,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://wordpress.org/documentation/article/moving-wordpress/"
+    },
+    {
+      "id": "maintenance_review",
+      "kind": "module",
+      "label": "Agree a support handoff"
+    },
+    {
+      "id": "maintenance_response",
+      "capability": "maintenance",
+      "review_dimension": "responsibilities",
+      "kind": "decision",
+      "label": "Agree a support handoff",
+      "question": "Who should be contacted when the site has a problem after launch?",
+      "owner": "joint",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "operations",
+      "description": "Agree a support handoff",
+      "resolution_values": [
+        "Named contact and responsibility"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer agree a support handoff for the agreed scope.",
+      "tasks": [
+        "Agree a support handoff"
+      ],
+      "scenario_details": [
+        "The site is unavailable after launch"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 5,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://wordpress.org/documentation/article/wordpress-backups/"
+    },
+    {
+      "id": "backup_recovery",
+      "capability": "maintenance",
+      "review_dimension": "failure_handling",
+      "kind": "decision",
+      "label": "Plan site recovery",
+      "question": "Who needs to be able to restore the site, and how much recent work can be lost?",
+      "owner": "joint",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "operations",
+      "description": "Plan site recovery",
+      "resolution_values": [
+        "Named recovery owner and recovery expectations"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer plan site recovery for the agreed scope.",
+      "tasks": [
+        "Plan site recovery"
+      ],
+      "scenario_details": [
+        "A content update must be rolled back"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 5,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://wordpress.org/documentation/article/wordpress-backups/",
+      "requires_capabilities": [
+        "maintenance"
+      ]
+    },
+    {
+      "id": "handover_review",
+      "kind": "module",
+      "label": "Agree launch sign-off"
+    },
+    {
+      "id": "launch_criteria",
+      "capability": "handover",
+      "review_dimension": "acceptance",
+      "kind": "decision",
+      "label": "Agree launch sign-off",
+      "question": "What must work before you can approve the launch?",
+      "owner": "joint",
+      "severity": "high",
+      "scenario": "failure",
+      "category": "delivery",
+      "description": "Agree launch sign-off",
+      "resolution_values": [
+        "Acceptance tasks and approver agreed"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer agree launch sign-off for the agreed scope.",
+      "tasks": [
+        "Agree launch sign-off"
+      ],
+      "scenario_details": [
+        "A requested feature is still pending at launch"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      }
+    },
+    {
+      "id": "registration_review",
+      "kind": "module",
+      "label": "Handle registration capacity"
+    },
+    {
+      "id": "registration_capacity",
+      "capability": "registration",
+      "review_dimension": "business_rules",
+      "kind": "decision",
+      "label": "Handle registration capacity",
+      "question": "Is there a registration limit, and what should visitors see when it’s reached?",
+      "owner": "client",
+      "severity": "medium",
+      "scenario": "operational",
+      "category": "interactions",
+      "description": "Handle registration capacity",
+      "resolution_values": [
+        "No limit",
+        "cap and overflow behavior"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer handle registration capacity for the agreed scope.",
+      "tasks": [
+        "Handle registration capacity"
+      ],
+      "scenario_details": [
+        "The last available registration is taken"
+      ],
+      "critical": false,
+      "impact": {
+        "scope": 3,
+        "implementation": 3,
+        "timeline": 2,
+        "operational": 5,
+        "rework": 3,
+        "business": 3,
+        "answering_effort": 2
+      },
+      "source": "https://site.cal.com/workflows"
+    },
+    {
+      "id": "stock_record_owner",
+      "capability": "inventory_tracking",
+      "review_dimension": "data",
+      "excludes_any": ["checkout"],
+      "kind": "decision",
+      "label": "Stock record responsibility",
+      "question": "Which stock record should the store use as the source of truth?",
+      "owner": "joint",
+      "severity": "high",
+      "scenario": "boundary",
+      "category": "commerce",
+      "description": "Decide which stock record to trust",
+      "resolution_values": [
+        "Store-managed stock",
+        "existing stock source"
+      ],
+      "resolution_criteria": "The client confirms an option and any applicable exceptions.",
+      "reason": "The answer lets the freelancer check stock before accepting an order for the agreed scope.",
+      "tasks": [
+        "Check stock before accepting an order"
+      ],
+      "scenario_details": [
+        "Two buyers request the last unit"
+      ],
+      "critical": true,
+      "impact": {
+        "scope": 4,
+        "implementation": 5,
+        "timeline": 4,
+        "operational": 3,
+        "rework": 5,
+        "business": 5,
+        "answering_effort": 3
+      },
+      "source": "https://help.shopify.com/en/manual/inventory-and-locations"
+    },
+    {
+      "id": "inventory_tracking_review",
+      "kind": "module",
+      "label": "Stock tracking"
+    }
+  ],
+  "edges": [
+    ["booking_confirmation", "booking_confirmation_channel"],
+    [
+      "checkout",
+      "checkout_review"
+    ],
+    [
+      "catalog",
+      "catalog_review"
+    ],
+    [
+      "booking",
+      "booking_review"
+    ],
+    [
+      "contact_form",
+      "contact_form_review"
+    ],
+    [
+      "checkout_review",
+      "payment_method"
+    ],
+    [
+      "checkout_review",
+      "inventory_source"
+    ],
+    [
+      "checkout_review",
+      "refund_policy"
+    ],
+    [
+      "payment_method",
+      "failed_payment"
+    ],
+    [
+      "payment_method",
+      "cod_confirmation"
+    ],
+    [
+      "catalog_review",
+      "catalog_updates"
+    ],
+    [
+      "booking_review",
+      "booking_changes"
+    ],
+    [
+      "booking_review",
+      "booking_capacity"
+    ],
+    [
+      "contact_form_review",
+      "enquiry_response"
+    ],
+    [
+      "contact_form_review",
+      "retry_strategy"
+    ],
+    [
+      "booking_review",
+      "booking_service_duration"
+    ],
+    [
+      "booking_review",
+      "booking_staff_availability"
+    ],
+    [
+      "contact_form_review",
+      "form_recipient"
+    ],
+    [
+      "navigation",
+      "navigation_review"
+    ],
+    [
+      "navigation_review",
+      "navigation_priority"
+    ],
+    [
+      "site_search",
+      "site_search_review"
+    ],
+    [
+      "site_search_review",
+      "search_content_scope"
+    ],
+    [
+      "multilingual",
+      "multilingual_review"
+    ],
+    [
+      "multilingual_review",
+      "translation_owner"
+    ],
+    [
+      "responsive",
+      "responsive_review"
+    ],
+    [
+      "responsive_review",
+      "responsive_acceptance"
+    ],
+    [
+      "branding",
+      "branding_review"
+    ],
+    [
+      "branding_review",
+      "brand_asset_approval"
+    ],
+    [
+      "accessibility",
+      "accessibility_review"
+    ],
+    [
+      "accessibility_review",
+      "accessibility_acceptance"
+    ],
+    [
+      "portfolio",
+      "portfolio_review"
+    ],
+    [
+      "portfolio_review",
+      "portfolio_media_rights"
+    ],
+    [
+      "cms",
+      "cms_review"
+    ],
+    [
+      "cms_review",
+      "cms_publishing_roles"
+    ],
+    [
+      "cms_review",
+      "cms_media_owner"
+    ],
+    [
+      "product_variants",
+      "product_variants_review"
+    ],
+    [
+      "product_variants_review",
+      "variant_inventory_management"
+    ],
+    [
+      "delivery",
+      "delivery_review"
+    ],
+    [
+      "delivery_review",
+      "delivery_regions"
+    ],
+    [
+      "delivery_review",
+      "shipping_exceptions"
+    ],
+    [
+      "discounts",
+      "discounts_review"
+    ],
+    [
+      "discounts_review",
+      "discount_eligibility"
+    ],
+    [
+      "returns",
+      "returns_review"
+    ],
+    [
+      "returns_review",
+      "return_eligibility"
+    ],
+    [
+      "accounts",
+      "accounts_review"
+    ],
+    [
+      "accounts_review",
+      "account_access"
+    ],
+    [
+      "accounts_review",
+      "account_recovery"
+    ],
+    [
+      "subscriptions",
+      "subscriptions_review"
+    ],
+    [
+      "subscriptions_review",
+      "subscription_lifecycle"
+    ],
+    [
+      "notifications",
+      "notifications_review"
+    ],
+    [
+      "notifications_review",
+      "notification_preferences"
+    ],
+    [
+      "crm",
+      "crm_review"
+    ],
+    [
+      "crm_review",
+      "crm_record_routing"
+    ],
+    [
+      "analytics",
+      "analytics_review"
+    ],
+    [
+      "analytics_review",
+      "analytics_goals"
+    ],
+    [
+      "email_service",
+      "email_service_review"
+    ],
+    [
+      "email_service_review",
+      "email_account_owner"
+    ],
+    [
+      "hosting",
+      "hosting_review"
+    ],
+    [
+      "hosting_review",
+      "hosting_account_access"
+    ],
+    [
+      "hosting_review",
+      "domain_cutover"
+    ],
+    [
+      "maintenance",
+      "maintenance_review"
+    ],
+    [
+      "maintenance_review",
+      "maintenance_response"
+    ],
+    [
+      "maintenance_review",
+      "backup_recovery"
+    ],
+    [
+      "handover",
+      "handover_review"
+    ],
+    [
+      "handover_review",
+      "launch_criteria"
+    ],
+    [
+      "registration",
+      "registration_review"
+    ],
+    [
+      "registration_review",
+      "registration_capacity"
+    ],
+    [
+      "inventory_tracking_review",
+      "stock_record_owner"
+    ],
+    ["inventory_tracking", "inventory_tracking_review"]
+  ]
+}

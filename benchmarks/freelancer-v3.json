@@ -1,0 +1,602 @@
+[
+  {
+    "id": "salon",
+    "split": "development",
+    "brief": "Customers can book an appointment with a stylist and choose a service.",
+    "confirmed": [
+      "Customers can book an appointment with a stylist and choose a service."
+    ],
+    "capabilities": [
+      "booking"
+    ],
+    "missing": [
+      "booking_capacity",
+      "booking_changes",
+      "booking_service_duration",
+      "booking_staff_availability"
+    ],
+    "critical": [
+      "booking_capacity",
+      "booking_staff_availability"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "payment_method"
+    ],
+    "high_priority": [
+      "booking_capacity",
+      "booking_staff_availability"
+    ]
+  },
+  {
+    "id": "portfolio",
+    "split": "development",
+    "brief": "Build a photography portfolio with a gallery and an enquiry form.",
+    "confirmed": [
+      "Build a photography portfolio with a gallery and an enquiry form."
+    ],
+    "capabilities": [
+      "portfolio",
+      "contact_form"
+    ],
+    "missing": [
+      "portfolio_media_rights",
+      "enquiry_response",
+      "form_recipient"
+    ],
+    "critical": [
+      "portfolio_media_rights"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "payment_method"
+    ],
+    "high_priority": [
+      "portfolio_media_rights"
+    ]
+  },
+  {
+    "id": "editorial",
+    "split": "development",
+    "brief": "Our staff should edit and publish website articles through a CMS.",
+    "confirmed": [
+      "Our staff should edit and publish website articles through a CMS."
+    ],
+    "capabilities": [
+      "cms"
+    ],
+    "missing": [
+      "cms_publishing_roles",
+      "cms_media_owner"
+    ],
+    "critical": [
+      "cms_publishing_roles"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "booking_capacity"
+    ],
+    "high_priority": [
+      "cms_publishing_roles"
+    ]
+  },
+  {
+    "id": "stock",
+    "split": "development",
+    "brief": "The product catalog has size and color variants, and we track inventory.",
+    "confirmed": [
+      "The product catalog has size and color variants, and we track inventory."
+    ],
+    "capabilities": [
+      "catalog",
+      "product_variants",
+      "inventory_tracking"
+    ],
+    "missing": [
+      "catalog_updates",
+      "variant_inventory_management",
+      "stock_record_owner"
+    ],
+    "critical": [
+      "variant_inventory_management"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "payment_method"
+    ],
+    "high_priority": [
+      "variant_inventory_management"
+    ]
+  },
+  {
+    "id": "stripe",
+    "split": "development",
+    "brief": "Customers use website checkout. We accept online payment.",
+    "confirmed": [
+      "Customers use website checkout. We accept online payment."
+    ],
+    "capabilities": [
+      "checkout",
+      "payments"
+    ],
+    "missing": [
+      "inventory_source",
+      "refund_policy",
+      "failed_payment"
+    ],
+    "critical": [
+      "failed_payment"
+    ],
+    "resolved": [
+      "payment_method"
+    ],
+    "irrelevant": [
+      "cod_confirmation"
+    ],
+    "high_priority": [
+      "failed_payment"
+    ]
+  },
+  {
+    "id": "cod",
+    "split": "development",
+    "brief": "The checkout accepts cash on delivery.",
+    "confirmed": [
+      "The checkout accepts cash on delivery."
+    ],
+    "capabilities": [
+      "checkout"
+    ],
+    "missing": [
+      "inventory_source",
+      "refund_policy",
+      "cod_confirmation"
+    ],
+    "critical": [
+      "cod_confirmation"
+    ],
+    "resolved": [
+      "payment_method"
+    ],
+    "irrelevant": [
+      "failed_payment"
+    ],
+    "high_priority": [
+      "cod_confirmation"
+    ]
+  },
+  {
+    "id": "no-checkout",
+    "split": "development",
+    "brief": "Show our product listings. All orders go through WhatsApp. We do not need checkout on the site.",
+    "confirmed": [
+      "Show our product listings. All orders go through WhatsApp. We do not need checkout on the site."
+    ],
+    "capabilities": [
+      "catalog",
+      "whatsapp_ordering"
+    ],
+    "missing": [
+      "catalog_updates"
+    ],
+    "critical": [],
+    "resolved": [],
+    "irrelevant": [
+      "payment_method",
+      "failed_payment",
+      "refund_policy"
+    ],
+    "high_priority": [
+      "catalog_updates"
+    ]
+  },
+  {
+    "id": "shipping",
+    "split": "development",
+    "brief": "Ship orders to customers.",
+    "confirmed": [
+      "Ship orders to customers."
+    ],
+    "capabilities": [
+      "delivery"
+    ],
+    "missing": [
+      "delivery_regions",
+      "shipping_exceptions"
+    ],
+    "critical": [
+      "delivery_regions"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "booking_changes"
+    ],
+    "high_priority": [
+      "delivery_regions"
+    ]
+  },
+  {
+    "id": "accounts",
+    "split": "development",
+    "brief": "Customers can create accounts and sign in.",
+    "confirmed": [
+      "Customers can create accounts and sign in."
+    ],
+    "capabilities": [
+      "accounts"
+    ],
+    "missing": [
+      "account_access",
+      "account_recovery"
+    ],
+    "critical": [
+      "account_access"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "payment_method"
+    ],
+    "high_priority": [
+      "account_access"
+    ]
+  },
+  {
+    "id": "analytics",
+    "split": "development",
+    "brief": "Set up website analytics.",
+    "confirmed": [
+      "Set up website analytics."
+    ],
+    "capabilities": [
+      "analytics"
+    ],
+    "missing": [
+      "analytics_goals"
+    ],
+    "critical": [],
+    "resolved": [],
+    "irrelevant": [
+      "payment_method"
+    ],
+    "high_priority": [
+      "analytics_goals"
+    ]
+  },
+  {
+    "id": "crm",
+    "split": "development",
+    "brief": "Connect our enquiry form to our CRM.",
+    "confirmed": [
+      "Connect our enquiry form to our CRM."
+    ],
+    "capabilities": [
+      "contact_form",
+      "crm"
+    ],
+    "missing": [
+      "enquiry_response",
+      "form_recipient",
+      "crm_record_routing"
+    ],
+    "critical": [
+      "crm_record_routing"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "booking_capacity"
+    ],
+    "high_priority": [
+      "crm_record_routing"
+    ]
+  },
+  {
+    "id": "language",
+    "split": "development",
+    "brief": "Build a multilingual website in English and Hindi.",
+    "confirmed": [
+      "Build a multilingual website in English and Hindi."
+    ],
+    "capabilities": [
+      "multilingual"
+    ],
+    "missing": [
+      "translation_owner"
+    ],
+    "critical": [],
+    "resolved": [],
+    "irrelevant": [
+      "payment_method"
+    ],
+    "high_priority": [
+      "translation_owner"
+    ]
+  },
+  {
+    "id": "brand",
+    "split": "development",
+    "brief": "Use our logo and brand guidelines on the website.",
+    "confirmed": [
+      "Use our logo and brand guidelines on the website."
+    ],
+    "capabilities": [
+      "branding"
+    ],
+    "missing": [
+      "brand_asset_approval"
+    ],
+    "critical": [],
+    "resolved": [],
+    "irrelevant": [
+      "cms_publishing_roles"
+    ],
+    "high_priority": [
+      "brand_asset_approval"
+    ]
+  },
+  {
+    "id": "mobile",
+    "split": "development",
+    "brief": "The site needs a responsive layout for mobile devices.",
+    "confirmed": [
+      "The site needs a responsive layout for mobile devices."
+    ],
+    "capabilities": [
+      "responsive"
+    ],
+    "missing": [
+      "responsive_acceptance"
+    ],
+    "critical": [],
+    "resolved": [],
+    "irrelevant": [
+      "payment_method"
+    ],
+    "high_priority": [
+      "responsive_acceptance"
+    ]
+  },
+  {
+    "id": "launch",
+    "split": "development",
+    "brief": "The launch deadline is our opening day.",
+    "confirmed": [
+      "The launch deadline is our opening day."
+    ],
+    "capabilities": [
+      "handover"
+    ],
+    "missing": [
+      "launch_criteria"
+    ],
+    "critical": [
+      "launch_criteria"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "booking_changes"
+    ],
+    "high_priority": [
+      "launch_criteria"
+    ]
+  },
+  {
+    "id": "ops",
+    "split": "development",
+    "brief": "We need maintenance and backups after launch.",
+    "confirmed": [
+      "We need maintenance and backups after launch."
+    ],
+    "capabilities": [
+      "maintenance"
+    ],
+    "missing": [
+      "maintenance_response",
+      "backup_recovery"
+    ],
+    "critical": [
+      "backup_recovery"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "account_recovery"
+    ],
+    "high_priority": [
+      "backup_recovery"
+    ]
+  },
+  {
+    "id": "hosting",
+    "split": "development",
+    "brief": "Deploy to our hosting account and connect our domain.",
+    "confirmed": [
+      "Deploy to our hosting account and connect our domain."
+    ],
+    "capabilities": [
+      "hosting"
+    ],
+    "missing": [
+      "hosting_account_access",
+      "domain_cutover"
+    ],
+    "critical": [
+      "domain_cutover"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "inventory_source"
+    ],
+    "high_priority": [
+      "domain_cutover"
+    ]
+  },
+  {
+    "id": "accessibility",
+    "split": "development",
+    "brief": "The site must meet WCAG accessibility requirements.",
+    "confirmed": [
+      "The site must meet WCAG accessibility requirements."
+    ],
+    "capabilities": [
+      "accessibility"
+    ],
+    "missing": [
+      "accessibility_acceptance"
+    ],
+    "critical": [
+      "accessibility_acceptance"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "refund_policy"
+    ],
+    "high_priority": [
+      "accessibility_acceptance"
+    ]
+  },
+  {
+    "id": "search",
+    "split": "held_out",
+    "brief": "Users need site search across the website.",
+    "confirmed": [
+      "Users need site search across the website."
+    ],
+    "capabilities": [
+      "site_search"
+    ],
+    "missing": [
+      "search_content_scope"
+    ],
+    "critical": [],
+    "resolved": [],
+    "irrelevant": [
+      "payment_method"
+    ],
+    "high_priority": [
+      "search_content_scope"
+    ]
+  },
+  {
+    "id": "sales",
+    "split": "held_out",
+    "brief": "Support discount codes and product returns.",
+    "confirmed": [
+      "Support discount codes and product returns."
+    ],
+    "capabilities": [
+      "discounts",
+      "returns"
+    ],
+    "missing": [
+      "discount_eligibility",
+      "return_eligibility"
+    ],
+    "critical": [
+      "return_eligibility"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "failed_payment"
+    ],
+    "high_priority": [
+      "return_eligibility"
+    ]
+  },
+  {
+    "id": "clinic",
+    "split": "held_out",
+    "brief": "Patients can reserve an available time slot with a nurse.",
+    "confirmed": [
+      "Patients can reserve an available time slot with a nurse."
+    ],
+    "capabilities": [
+      "booking"
+    ],
+    "missing": [
+      "booking_capacity",
+      "booking_changes",
+      "booking_service_duration",
+      "booking_staff_availability"
+    ],
+    "critical": [
+      "booking_capacity"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "inventory_source"
+    ],
+    "high_priority": [
+      "booking_capacity"
+    ]
+  },
+  {
+    "id": "newsletter",
+    "split": "held_out",
+    "brief": "Add email marketing and a newsletter subscription.",
+    "confirmed": [
+      "Add email marketing and a newsletter subscription."
+    ],
+    "capabilities": [
+      "email_service",
+      "subscriptions"
+    ],
+    "missing": [
+      "email_account_owner",
+      "subscription_lifecycle"
+    ],
+    "critical": [
+      "subscription_lifecycle"
+    ],
+    "resolved": [],
+    "irrelevant": [
+      "booking_changes"
+    ],
+    "high_priority": [
+      "subscription_lifecycle"
+    ]
+  },
+  {
+    "id": "notifications",
+    "split": "held_out",
+    "brief": "Send SMS reminders to customers.",
+    "confirmed": [
+      "Send SMS reminders to customers."
+    ],
+    "capabilities": [
+      "notifications"
+    ],
+    "missing": [
+      "notification_preferences"
+    ],
+    "critical": [],
+    "resolved": [],
+    "irrelevant": [
+      "payment_method"
+    ],
+    "high_priority": [
+      "notification_preferences"
+    ]
+  },
+  {
+    "id": "pages",
+    "split": "held_out",
+    "brief": "The main navigation needs Home, Services and Contact. No user accounts or checkout.",
+    "confirmed": [
+      "The main navigation needs Home, Services and Contact. No user accounts or checkout."
+    ],
+    "capabilities": [
+      "navigation"
+    ],
+    "missing": [
+      "navigation_priority"
+    ],
+    "critical": [],
+    "resolved": [],
+    "irrelevant": [
+      "account_access",
+      "payment_method"
+    ],
+    "high_priority": [
+      "navigation_priority"
+    ]
+  }
+]
