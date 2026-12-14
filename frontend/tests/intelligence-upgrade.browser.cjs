@@ -79,8 +79,8 @@ async function visit(browser, base, incomplete) {
   });
   async function signIn({ landing = false, invalid = false } = {}) {
     if (landing) {
-      await page.getByRole("heading", { name: "A clearer brief for your website project." }).waitFor();
-      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.getByRole("heading", { name: "Let's build something together." }).waitFor();
+      await page.getByRole("button", { name: "Get Started", exact: true }).click();
     }
     await page.getByLabel("Username", { exact: true }).fill("fixture-judge");
     const passwordInput = page.getByLabel("Password", { exact: true });

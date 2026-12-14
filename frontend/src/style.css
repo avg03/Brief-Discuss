@@ -554,6 +554,120 @@ mark { background: #f9e9b8; color: #302614; }
 }
 
 
+.boutique-scene-hero::after {
+  background: rgb(20 13 12 / 64%);
+}
+.landing-shell {
+  position: relative;
+  min-height: 100svh;
+  width: min(100%, 960px);
+  margin-inline: auto;
+  padding: clamp(40px, 7vh, 72px) clamp(24px, 5vw, 48px);
+  display: grid;
+  align-content: center;
+  gap: clamp(40px, 7vh, 68px);
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+}
+.landing-brand {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+}
+.landing-brand-compact {
+  margin-bottom: 12px;
+}
+.landing-wordmark {
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
+  font-size: clamp(2.5rem, 5.5vw, 3.6rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  color: #fff2d4;
+}
+.landing-tagline {
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
+  font-size: clamp(.98rem, 1.8vw, 1.12rem);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #e6cfa9;
+}
+.landing-hero {
+  display: grid;
+  grid-template-columns: minmax(150px, 240px) minmax(0, 520px);
+  align-items: center;
+  justify-content: center;
+  gap: clamp(28px, 6vw, 68px);
+}
+.landing-consultant {
+  display: grid;
+  justify-items: center;
+}
+.landing-consultant img {
+  display: block;
+  height: clamp(210px, 34vh, 300px);
+  width: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 12px 24px rgb(0 0 0 / 48%));
+}
+.landing-intro {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+}
+.landing-intro h1 {
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
+  font-size: clamp(1.72rem, 3.4vw, 2.3rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -.015em;
+  color: #fff5dd;
+}
+.landing-lead {
+  font-size: clamp(1rem, 1.6vw, 1.08rem);
+  line-height: 1.7;
+  color: #eddcc0;
+  max-width: 48ch;
+}
+.landing-cta {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding-top: 6px;
+}
+.landing-start-btn {
+  min-height: 50px;
+  padding: 13px 34px;
+  border-radius: 10px;
+  border: 1px solid rgb(238 208 158 / 34%);
+  background: #6a1a2c;
+  color: #fff8ea;
+  font-size: 1rem;
+  font-weight: 680;
+  letter-spacing: .01em;
+}
+.landing-start-btn:hover:not(:disabled) {
+  background: #7c2237;
+  border-color: rgb(255 232 188 / 55%);
+}
+.landing-start-btn:focus-visible {
+  outline: 3px solid #f5cf87;
+  outline-offset: 4px;
+}
+.landing-motto {
+  font-size: .88rem;
+  font-style: italic;
+  letter-spacing: .04em;
+  color: #d6bc92;
+}
+.invite-auth-page {
+  position: relative;
+  min-height: 100svh;
+  display: grid;
+  align-content: center;
+  padding: clamp(28px, 6vh, 64px) 20px;
+}
 .invite-page {
   position: relative;
   display: grid;
@@ -561,15 +675,40 @@ mark { background: #f9e9b8; color: #302614; }
   align-items: end;
   justify-content: center;
   gap: clamp(20px, 5vw, 56px);
-  padding: clamp(32px, 9vh, 104px) 20px;
+  padding: 12px 0;
 }
-.invite-guide { width: 100%; max-height: 300px; object-fit: contain; }
-.invite-card { padding: clamp(24px, 5vw, 40px); }
+.invite-guide { width: 100%; max-height: 300px; object-fit: contain; image-rendering: pixelated; }
+.invite-card {
+  --paper: #ffedc9;
+  --ink: #302219;
+  --muted: #5d4a3a;
+  --line: #946852;
+  --teal: #8d3454;
+  --teal-deep: #702747;
+  padding: clamp(24px, 5vw, 40px);
+  color: var(--ink);
+}
+.invite-card h1 {
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
+  font-size: clamp(1.32rem, 2.5vw, 1.56rem);
+  color: #6a1a2c;
+}
 .invite-card form > label { margin-top: 4px; }
 .invite-card form .notice { margin: 0; }
 .invite-password { display: flex; gap: 8px; align-items: center; }
 .invite-password input { min-width: 0; flex: 1; }
 .invite-password button { flex: none; white-space: nowrap; }
+@media (max-width: 720px) {
+  .landing-hero {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+    gap: 28px;
+  }
+  .landing-consultant img { height: 164px; }
+  .landing-intro { justify-items: center; }
+  .landing-cta { justify-items: center; }
+}
 @media (max-width: 620px) {
   .invite-page { grid-template-columns: minmax(0, 460px); align-items: center; gap: 12px; }
   .invite-guide { justify-self: center; height: 100px; width: auto; }

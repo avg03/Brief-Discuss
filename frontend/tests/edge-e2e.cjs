@@ -400,11 +400,14 @@ async function runJourney() {
 
   await navigate(base);
 
-  // 0. Landing page renders Briefly brand lockup cleanly without overflow
-  await waitFor(cdp, `document.body.innerText.includes('Your partner in turning ideas into work done right.')`, "Landing Briefly brand tagline");
-  assert.equal(await cdp.eval(`document.querySelector('.brand-name')?.textContent?.trim()`), "Briefly");
+  // 0. Hero landing page renders Briefly outside any card, consultant character, copy, and Get Started CTA
+  await waitFor(cdp, `document.body.innerText.includes('Your ideas, understood. Your work, done right.')`, "Landing Briefly tagline");
+  assert.equal(await cdp.eval(`document.querySelector('.landing-brand .landing-wordmark')?.textContent?.trim()`), "Briefly");
+  assert.equal(await cdp.eval(`document.querySelector('.landing-brand')?.closest('.workspace-box')`), null);
+  assert.ok(await cdp.eval(`document.body.innerText.includes("Let's build something together.")`));
+  assert.ok(await cdp.eval(`document.body.innerText.includes('Converse. Clarify. Create.')`));
   assert.equal(await cdp.eval(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), true);
-  await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Sign in').click()`);
+  await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Get Started').click()`);
   await waitFor(cdp, `Boolean(document.querySelector('#invite-username'))`, "Sign-in form");
   await cdp.eval(`(() => {
     const u = document.querySelector('#invite-username');
