@@ -1,5 +1,5 @@
 export type Access = { project_id: string; owner_token: string };
-export type Account = { id: string; username: string; role: "admin" | "judge" };
+export type Account = { id: string; username: string; role: "admin" | "judge" | "demo" };
 export type LoginResult = { account: Account; access_token: string; expires_in: number };
 export type Status = "confirmed" | "unclear" | "missing";
 export type Requirement = {
@@ -109,7 +109,7 @@ export async function request<T>(
   } = {},
 ): Promise<T> {
   const read = method === "GET" || method === "HEAD";
-  const protectedRequest = path !== "/api/auth/login" && path !== "/api/health";
+  const protectedRequest = !["/api/auth/login", "/api/auth/demo", "/api/health"].includes(path);
   const token = protectedRequest ? accountToken : null;
   const timeoutMs = read ? (file ? 45_000 : 10_000) : path.endsWith("/workflow/advance") ? 180_000 : 75_000;
   for (let attempt = 0; ; attempt++) {

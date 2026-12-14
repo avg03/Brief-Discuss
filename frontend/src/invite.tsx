@@ -59,7 +59,7 @@ export function InviteGate({ shared, children }: {
               <h1>{expired ? "Sign in again" : "Sign in to Briefly"}</h1>
               <p>{expired ? "Sign in with the same account to continue with your unsaved input."
                 : shared ? "Use your invited account to open this shared brief." : "Use the username and password you were given."}</p>
-              <LoginForm onSuccess={accept} />
+              <LoginForm onSuccess={accept} allowDemo={!shared && (!expired || account?.role === "demo")} />
               {!expired && !shared && <button type="button" className="quiet" onClick={() => setSigningIn(false)}>Back to landing page</button>}
             </section>
           </div>
@@ -92,22 +92,36 @@ export function InviteGate({ shared, children }: {
   </>;
 }
 
-function LoginForm({ onSuccess }: { onSuccess: (result: LoginResult) => void }) {
+type DemoCredentials = { username: string; password: string };
+
+function LoginForm({ onSuccess, allowDemo }: {
+  onSuccess: (result: LoginResult) => void;
+  allowDemo: boolean;
+}) {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [demo, setDemo] = useState<DemoCredentials | null>(null);
   const submitting = useRef(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  useEffect(() => {
+    if (!allowDemo) return;
+    const controller = new AbortController();
+    void request<DemoCredentials>("/api/auth/demo", { signal: controller.signal }).then(
+      credentials => { if (!controller.signal.aborted) setDemo(credentials); },
+      () => { /* Private sign-in stays available when the demo is off. */ },
+    );
+    return () => controller.abort();
+  }, [allowDemo]);
+
+  async function signIn(body: { username: FormDataEntryValue | null; password: FormDataEntryValue | null }) {
     if (submitting.current) return;
-    const form = new FormData(event.currentTarget);
     submitting.current = true;
     setBusy(true);
     setError("");
     try {
       onSuccess(await request<LoginResult>("/api/auth/login", {
-        method: "POST", body: { username: form.get("username"), password: form.get("password") },
+        method: "POST", body,
       }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Sign-in is temporarily unavailable.");
@@ -117,7 +131,21 @@ function LoginForm({ onSuccess }: { onSuccess: (result: LoginResult) => void }) 
     }
   }
 
-  return <form className="stack compact" onSubmit={event => void submit(event)} aria-busy={busy}>
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    void signIn({ username: form.get("username"), password: form.get("password") });
+  }
+
+  return <form className="stack compact" onSubmit={submit} aria-busy={busy}>
+    {allowDemo && demo && <section className="demo-sign-in stack compact" aria-label="Public demo account">
+      <h2>Public demo account</h2>
+      <dl>
+        <div><dt>Demo username</dt><dd><code>{demo.username}</code></dd></div>
+        <div><dt>Demo password</dt><dd><code>{demo.password}</code></dd></div>
+      </dl>
+      <button type="button" className="quiet" disabled={busy} onClick={() => void signIn(demo)}>Sign in as demo</button>
+    </section>}
     <label htmlFor="invite-username">Username</label>
     <input id="invite-username" name="username" autoComplete="username" maxLength={64}
       autoCapitalize="none" spellCheck={false} required autoFocus disabled={busy}/>

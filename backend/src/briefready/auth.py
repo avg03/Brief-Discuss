@@ -1,6 +1,7 @@
 """Password and token primitives for invite-only accounts."""
 
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 import hmac
 import os
 import re
@@ -27,12 +28,35 @@ def valid_username(username: str) -> bool:
     return bool(re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", username))
 
 
-def check_password(password: str, user: UserRecord | None) -> bool:
+def demo_enabled() -> bool:
+    return os.getenv("BRIEFREADY_DEMO_ENABLED", "").strip().lower() in {"1", "true"}
+
+
+def demo_username() -> str:
+    return normalize_username(os.getenv("BRIEFREADY_DEMO_USERNAME", ""))
+
+
+def account_enabled(user: UserRecord) -> bool:
+    return user.is_active and (user.role != "demo" or (demo_enabled() and user.username == demo_username()))
+
+
+def matches_password(password: str, password_hash: str) -> bool:
     try:
-        matches = PASSWORDS.verify(user.password_hash if user else _UNKNOWN_PASSWORD_HASH, password)
+        return PASSWORDS.verify(password_hash, password)
     except (InvalidHashError, VerificationError, UnicodeError):
         return False
-    return bool(matches and user and user.is_active)
+
+
+@lru_cache(maxsize=8)
+def publishable_demo_password(password: str, demo_hash: str, private_hashes: tuple[str, ...]) -> bool:
+    return matches_password(password, demo_hash) and not any(
+        matches_password(password, private_hash) for private_hash in private_hashes
+    )
+
+
+def check_password(password: str, user: UserRecord | None) -> bool:
+    matches = matches_password(password, user.password_hash if user else _UNKNOWN_PASSWORD_HASH)
+    return bool(matches and user and account_enabled(user))
 
 
 def token_settings() -> tuple[str, int]:

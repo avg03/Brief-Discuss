@@ -261,8 +261,27 @@ async function visit(browser, base, incomplete) {
   await page.getByText("Review and edit brief", { exact: true }).click();
   if (incomplete) assert.equal(await page.getByRole("button", { name: "Finalize draft" }).count(), 0);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await page.getByRole("heading", { name: "A clearer brief for your website project." }).waitFor();
+  await page.getByRole("button", { name: "Get Started", exact: true }).waitFor();
   assert.deepEqual(browserErrors, []);
+  await page.close();
+}
+
+async function visitPublicDemo(browser, base) {
+  const page = await browser.newPage();
+  const demo = { username: "fixture-public-demo", password: randomUUID() };
+  await page.route("**/api/auth/demo", async route => route.fulfill({ json: demo }));
+  await page.route("**/api/auth/login", async route => {
+    assert.deepEqual(route.request().postDataJSON(), demo);
+    return route.fulfill({ json: { access_token: randomUUID(), expires_in: 28800,
+      account: { id: randomUUID(), username: demo.username, role: "demo" } } });
+  });
+  await page.goto(base);
+  await page.getByRole("button", { name: "Get Started", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Public demo account" });
+  await panel.getByText(demo.username, { exact: true }).waitFor();
+  await panel.getByText(demo.password, { exact: true }).waitFor();
+  await panel.getByRole("button", { name: "Sign in as demo" }).click();
+  await page.getByRole("heading", { name: "Tell us about your project." }).waitFor();
   await page.close();
 }
 
@@ -283,7 +302,8 @@ async function main() {
       await visit(browser, base, false);
       await visit(browser, base, true);
       if (!speechGrant) {
-        console.log("Passed completed and incomplete browser journeys.");
+        await visitPublicDemo(browser, base);
+        console.log("Passed completed, incomplete, and public demo sign-in browser journeys.");
       }
     } finally { await browser.close(); }
   } finally { server.close(); }

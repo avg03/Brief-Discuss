@@ -698,6 +698,11 @@ mark { background: #f9e9b8; color: #302614; }
 .invite-password { display: flex; gap: 8px; align-items: center; }
 .invite-password input { min-width: 0; flex: 1; }
 .invite-password button { flex: none; white-space: nowrap; }
+.demo-sign-in { border: 1px solid #dfc8b0; border-radius: 12px; padding: 14px; background: #fff4df; }
+.demo-sign-in dl { margin: 0; display: grid; gap: 7px; }
+.demo-sign-in dl div { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 8px; }
+.demo-sign-in dt { font-size: .875rem; }
+.demo-sign-in dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   .landing-hero {
     grid-template-columns: minmax(0, 1fr);

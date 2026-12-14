@@ -5,7 +5,9 @@ from fastapi.exception_handlers import http_exception_handler, request_validatio
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
-from briefready.api.auth import invalid_credentials, require_project_account, require_shared_account, router as auth_router
+from briefready.api.auth import (
+    invalid_credentials, require_private_account, require_project_account, require_shared_account, router as auth_router,
+)
 from briefready.api.projects import router as projects_router
 from briefready.api.conversation import router as conversation_router
 from briefready.api.speech import router as speech_router
@@ -38,9 +40,10 @@ def create_app() -> CORSMiddleware:
         return await request_validation_exception_handler(request, error)
 
     for router in (projects_router, requirements_router, extraction_router, briefs_router, questions_router,
-                   simulation_router, secondary_router, quality_router, delivery_router, owner_shares_router,
+                   simulation_router, secondary_router, quality_router, owner_shares_router,
                    conversation_router, speech_router, living_brief_router, recommendations_router):
         api.include_router(router, dependencies=[Depends(require_project_account)])
+    api.include_router(delivery_router, dependencies=[Depends(require_project_account), Depends(require_private_account)])
     api.include_router(public_shares_router, dependencies=[Depends(require_shared_account)])
     api.include_router(auth_router)
     api.add_api_route("/api/health", health, methods=["GET"])

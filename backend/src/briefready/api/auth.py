@@ -3,6 +3,7 @@
 from collections import deque
 import hmac
 import math
+import os
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 from typing import Annotated, Literal
@@ -16,7 +17,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from briefready.api.common import engine, hidden_access_error, owner_token
-from briefready.auth import check_password, decode_access_token, issue_access_token, normalize_username, password_version, token_settings
+from briefready.auth import (
+    account_enabled, check_password, decode_access_token, demo_enabled, demo_username, issue_access_token,
+    normalize_username, password_version, publishable_demo_password, token_settings,
+)
 from briefready.db import session_scope
 from briefready.models import BriefShareRecord, ProjectRecord, UserRecord
 from briefready.security import ProjectAccessDenied, require_project_owner
@@ -43,7 +47,12 @@ class Account(BaseModel):
 
     id: UUID
     username: str
-    role: Literal["admin", "judge"]
+    role: Literal["admin", "judge", "demo"]
+
+
+class DemoCredentials(BaseModel):
+    username: str
+    password: str = Field(repr=False)
 
 
 class LoginResponse(BaseModel):
@@ -93,6 +102,32 @@ def _limit_login(source: str, username: str) -> None:
         _attempts.append((now, source, username))
 
 
+@router.get("/demo", response_model=DemoCredentials)
+def read_demo_credentials(response: Response) -> DemoCredentials:
+    unavailable = HTTPException(404, detail="Demo sign-in is unavailable.", headers={"Cache-Control": "no-store"})
+    username, password = demo_username(), os.getenv("BRIEFREADY_DEMO_PASSWORD", "")
+    if not demo_enabled() or not username or not 12 <= len(password) <= 1024:
+        raise unavailable
+    try:
+        with session_scope(engine()) as session:
+            demo = session.scalar(select(UserRecord).where(UserRecord.username == username, UserRecord.role == "demo"))
+            if demo is None or not account_enabled(demo):
+                raise unavailable
+            private_hashes = tuple(session.scalars(select(UserRecord.password_hash)
+                                                  .where(UserRecord.role != "demo").order_by(UserRecord.id)))
+    except SQLAlchemyError as exc:
+        raise _auth_database_unavailable() from exc
+    if not _password_slots.acquire(blocking=False):
+        raise HTTPException(503, detail="Demo sign-in is temporarily unavailable.", headers={"Cache-Control": "no-store"})
+    try:
+        if not publishable_demo_password(password, demo.password_hash, private_hashes):
+            raise unavailable
+    finally:
+        _password_slots.release()
+    response.headers["Cache-Control"] = "no-store"
+    return DemoCredentials(username=username, password=password)
+
+
 @router.post("/login", response_model=LoginResponse)
 def login(body: LoginRequest, request: Request, response: Response) -> LoginResponse:
     username = normalize_username(body.username)
@@ -130,7 +165,7 @@ def require_account(credentials: Annotated[HTTPAuthorizationCredentials | None, 
     try:
         with session_scope(engine()) as session:
             user = session.get(UserRecord, account_id)
-            if user is None or not user.is_active or not hmac.compare_digest(version, password_version(user, secret)):
+            if user is None or not account_enabled(user) or not hmac.compare_digest(version, password_version(user, secret)):
                 raise _session_required()
             return Account.model_validate(user)
     except SQLAlchemyError as exc:
@@ -163,10 +198,15 @@ def require_shared_account(share_id: UUID, account: Annotated[Account, Depends(r
             assigned = session.scalar(select(ProjectRecord.owner_account_id).join(
                 BriefShareRecord, BriefShareRecord.project_id == ProjectRecord.id,
             ).where(BriefShareRecord.id == share_id))
-            if assigned is None:
+            if assigned is None or (account.role == "demo" and assigned != account.id):
                 raise HTTPException(404, detail="Share not found")
     except SQLAlchemyError as exc:
         raise HTTPException(503, detail="Project database is unavailable.") from exc
+
+
+def require_private_account(account: Annotated[Account, Depends(require_account)]) -> None:
+    if account.role == "demo":
+        raise HTTPException(403, detail="External delivery requires a private account.")
 
 
 @router.get("/me", response_model=Account)

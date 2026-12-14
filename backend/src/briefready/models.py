@@ -27,7 +27,7 @@ def now_utc() -> datetime:
 
 class UserRecord(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("role IN ('admin', 'judge')", name="ck_users_role"),)
+    __table_args__ = (CheckConstraint("role IN ('admin', 'judge', 'demo')", name="ck_users_role"),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     username: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
