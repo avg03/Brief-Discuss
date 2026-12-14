@@ -24,6 +24,9 @@ from briefready.simulation import SimulationResult
 from briefready.simulation_store import confirmed_features, scope_fingerprint
 from briefready.decision_coverage import catalog_coverage
 from briefready.project_context import ProjectContext, load_project_context
+from briefready.config import intelligence_upgrade_enabled
+from briefready.workflow_doubts import shown_review_decisions
+from briefready.recommendations import RecommendationOffer, offers
 
 
 class WorkflowStatus(BaseModel):
@@ -35,6 +38,8 @@ class WorkflowStatus(BaseModel):
     notes: list[str] = Field(default_factory=list)
     client_details_ready_to_ask: bool = False
     scope_refinement_available: bool = False
+    intelligence_upgrade: bool = False
+    recommendations: list[RecommendationOffer] = Field(default_factory=list)
 
 
 def workflow_status(session: Session, project_id: UUID, *, projection: ProjectContext | None = None) -> WorkflowStatus:
@@ -60,9 +65,11 @@ def workflow_status(session: Session, project_id: UUID, *, projection: ProjectCo
         project_version=project.version,
         open_question_ids=[row.id for row in open_questions],
         unresolved_count=unresolved,
+        intelligence_upgrade=intelligence_upgrade_enabled(),
     )
     if open_questions:
-        phase = "secondary" if any(row.phase == "secondary" for row in open_questions) else "primary"
+        primary_open = any(row.phase == "primary" for row in open_questions)
+        phase = "secondary" if not primary_open and any(row.phase == "secondary" for row in open_questions) else "primary"
         return WorkflowStatus(**base, next_action=f"answer_{phase}")
     if dialogue is not None and not dialogue.get("compilation"):
         if not dialogue["messages"]:
@@ -79,7 +86,9 @@ def workflow_status(session: Session, project_id: UUID, *, projection: ProjectCo
     )
     if dialogue is None and latest_brief is None and primary_plan and primary_plan.selected:
         return WorkflowStatus(**base, next_action="plan_primary")
-    if latest_brief is not None and latest_brief.origin == "owner_edit":
+    pre_change_brief = bool(latest_brief is not None and project.living_revision is not None
+                            and latest_brief.source_project_version < project.living_revision)
+    if latest_brief is not None and latest_brief.origin == "owner_edit" and not pre_change_brief:
         return WorkflowStatus(
             **base, next_action="reconcile_manual_edit",
             notes=["Review structured requirements and regenerate before approving this manual draft"],
@@ -97,8 +106,11 @@ def workflow_status(session: Session, project_id: UUID, *, projection: ProjectCo
                     session, project_id, expected_project_version=project.version, mode=mode,
                     projection=data, coverage=coverage).selected)
             failed_compilation = dialogue is not None and dialogue["compilation"]["status"] == "failed"
+            reliability = audit.result_json.get("reliability", {})
             notes = (["Conversation review could not account for every answer. An incomplete draft is available."]
-                     if failed_compilation else ["Review the draft before sharing."])
+                     if failed_compilation else reliability.get("publication_blockers")
+                     or (["Your draft is ready, but final verification could not be completed."]
+                         if reliability.get("verification_retry_available") else ["Review the draft before sharing."]))
             return WorkflowStatus(**base, next_action="review_brief", notes=notes if validation == "unvalidated_draft" else [])
     try:
         if latest_brief is None:
@@ -107,15 +119,16 @@ def workflow_status(session: Session, project_id: UUID, *, projection: ProjectCo
         else:
             expected_content, expected_incomplete = current_brief_contents(session, project_id, projection=data)
             matches = document_matches(latest_brief.content_markdown, expected_content)
-            if matches and latest_brief.review_status == "finalized_draft":
+            if matches and latest_brief.review_status == "finalized_draft" and not pre_change_brief:
                 return WorkflowStatus(**base, next_action="review_brief",
                                       notes=["This historical brief has no current independent document audit."])
-            needs_brief = (audit is not None or not matches
+            needs_brief = (pre_change_brief or audit is not None or not matches
                            or latest_brief.incomplete != expected_incomplete)
     except ConflictError as exc:
         return WorkflowStatus(**base, next_action="review_requirements", notes=[str(exc)])
     eligible_scope_ids = {row.id for row in requirements if row.status == "confirmed"
-                          and not (row.decision_coverage or {}).get("conditional")}
+                          and (not (row.decision_coverage or {}).get("conditional")
+                               or (row.decision_coverage or {}).get("kind") in {"requirement", "policy", "constraint"})}
     if (latest_brief is None and any(not feature.private_profile and feature.requirement_id in eligible_scope_ids
                                     for feature in confirmed)) or (
         latest_brief is not None and eligible_scope_ids
@@ -128,19 +141,29 @@ def workflow_status(session: Session, project_id: UUID, *, projection: ProjectCo
         )
         if simulation is None or simulation.scope_fingerprint != scope_fingerprint(session, project_id, projection=data):
             return WorkflowStatus(**base, next_action="run_simulation")
-        if not project.secondary_stopped:
+        if not project.secondary_stopped and project.living_revision is None:
             progress = SecondaryProgress(
                 rounds_used=project.secondary_rounds_used,
                 questions_asked=project.secondary_questions_asked,
                 stopped=project.secondary_stopped,
                 resolved={row.rule_id for row in decisions if row.rule_id}
-                    | set(coverage.resolved),
+                    | set(coverage.resolved) | shown_review_decisions(project),
             )
             findings = SimulationResult.model_validate(simulation.result_json).findings
             if next_secondary_questions(findings, progress, SecondaryPolicy()):
                 return WorkflowStatus(**base, next_action="plan_secondary")
 
     if needs_brief or latest_brief is None:
+        if intelligence_upgrade_enabled() and latest_brief is None and eligible_scope_ids:
+            from briefready.incremental_quality import run_incremental_quality
+
+            run_incremental_quality(
+                session, project_id, checkpoint="before_recommendations",
+                projection=data, coverage=coverage, persist_doubts=False,
+            )
+            suggestions = offers(session, project_id, data)
+            if suggestions:
+                return WorkflowStatus(**base, next_action="review_recommendations", recommendations=suggestions)
         return WorkflowStatus(**base, next_action="generate_brief", notes=(
             ["Freelancer review was skipped because conversation review failed."]
             if dialogue is not None and dialogue["compilation"]["status"] == "failed" else

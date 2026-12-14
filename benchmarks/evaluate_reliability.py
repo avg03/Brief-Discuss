@@ -33,6 +33,32 @@ def score(fixture: dict, observed: dict) -> dict:
 
     critical = fixture["critical_brief_facts"]
     prohibited = fixture["prohibited_claims"]
+    prohibited_questions = set(fixture.get("prohibited_questions", []))
+    asked_questions = observed.get("asked_questions")
+    expected_placements = fixture.get("expected_section_placements", [])
+    actual_sections = observed.get("brief_sections")
+    expected_future = fixture.get("expected_future_facts", [])
+    actual_future = observed.get("future_section_text")
+
+    placement_accuracy = None
+    if expected_placements and isinstance(actual_sections, dict):
+        matched_sections = sum(
+            normalized(item["phrase"]) in normalized(actual_sections.get(item["section"], ""))
+            for item in expected_placements
+        )
+        placement_accuracy = ratio(matched_sections, len(expected_placements))
+
+    future_accuracy = None
+    if expected_future and actual_future is not None:
+        norm_future = normalized(actual_future)
+        future_accuracy = ratio(sum(normalized(phrase) in norm_future for phrase in expected_future), len(expected_future))
+
+    unsupported_question_count = (
+        len(set(asked_questions) & prohibited_questions) if asked_questions is not None and prohibited_questions else None
+    )
+    redundant_question_count = observed.get("redundant_question_count")
+    duplicate_brief_bullet_count = observed.get("duplicate_brief_bullet_count")
+
     return {
         "case_id": fixture["id"],
         "deterministic": {
@@ -47,6 +73,11 @@ def score(fixture: dict, observed: dict) -> dict:
             "false_unresolved_count": len(actual_open - expected_open),
             "missing_unresolved_count": len(expected_open - actual_open),
             "duplicate_fact_text_count": len(actual_facts) - len(actual_text),
+            "unsupported_question_count": unsupported_question_count,
+            "redundant_question_count": redundant_question_count,
+            "section_placement_accuracy": placement_accuracy,
+            "future_phase_classification_accuracy": future_accuracy,
+            "duplicate_brief_bullet_count": duplicate_brief_bullet_count,
             "validation_outcome_match": observed["validation_status"] == fixture["expected_validation_status"],
             "validation_failure_detected": (observed["validation_status"] == fixture["expected_validation_status"]
                                             if fixture["expected_validation_status"] != "validated" else None),

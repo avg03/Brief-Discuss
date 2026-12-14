@@ -76,7 +76,7 @@ def test_clothing_store_brief_and_fallback(monkeypatch):
     arranged = generate_project_brief(db, project_id, version)
     assert "## Stock and Inventory" in arranged.content_markdown
     with session_scope(db) as session:
-        assert brief_validation_status(session, arranged) == "validated"
+        assert brief_validation_status(session, arranged) == "unvalidated_draft"
 
     def unavailable():
         raise ModelUnavailableError("fixture timeout")

@@ -55,6 +55,8 @@ class CapabilityUpdate(EvidenceClaim):
 class AdditionalFact(EvidenceClaim):
     text: str = Field(min_length=1, max_length=1200)
     conditional: bool = False
+    phase: Literal["launch", "future", "unspecified"] = "unspecified"
+    kind: Literal["requirement", "metadata", "objective", "policy", "constraint", "preference", "exclusion", "future_enhancement"] = "requirement"
 
 
 class DomainUpdate(EvidenceClaim):
@@ -77,11 +79,13 @@ def primary_provider(*, compilation: bool = False) -> AzureOpenAIProvider:
         raise ModelConfigurationError("BriefReady requires API_PROVIDER=azure")
     if compilation:
         deployment = os.getenv("AZURE_OPENAI_REASONING_DEPLOYMENT", "").strip() or None
-        return AzureOpenAIProvider(light_model=deployment, request_timeout=AZURE_COMPILATION_READ_TIMEOUT)
+        return AzureOpenAIProvider(light_model=deployment, request_timeout=AZURE_COMPILATION_READ_TIMEOUT,
+                                   role="primary_compilation")
     deployment = os.getenv("AZURE_OPENAI_PRIMARY_DEPLOYMENT", "").strip()
     if not deployment:
         raise ModelConfigurationError("AZURE_OPENAI_PRIMARY_DEPLOYMENT is required for adaptive NLU")
-    return AzurePrimaryNLUProvider(light_model=deployment, request_timeout=AZURE_NLU_READ_TIMEOUT)
+    return AzurePrimaryNLUProvider(light_model=deployment, request_timeout=AZURE_NLU_READ_TIMEOUT,
+                                   role="primary_nlu")
 
 
 def interpret_primary(raw_text: str, *, project_id: UUID, question: str | None = None,
@@ -110,8 +114,14 @@ def interpret(raw_text: str, provider: StructuredProvider, *, question: str | No
         "from the latest message. Include unsolicited details. Preserve numbers, units, roles, permissions, "
         "exceptions, uncertainty and conditional preferences. Use line items in value for distinct list values, "
         "one string for a scalar. Use merge for compatible additions and correct only for explicit changes. "
-        "Include material facts with no suitable slot under additional_facts. Place uncertainties under "
-        "ambiguities or mark the slot partial or conditional and describe what remains. An explicit exclusion "
+        "Include material facts with no suitable slot under additional_facts. A single client message may resolve "
+        "multiple slots at once—update every applicable slot, including customer_journey, booking_workflow, "
+        "payment_preferences, service_enquiries, user_roles_permissions, cancellation_policy, scope_boundaries, "
+        "and explicit_exclusions. Mark a slot partial with remaining items when part of it is answered (for example, "
+        "milestone schedule without payment methods). Place uncertainties under ambiguities or mark the slot "
+        "partial or conditional and describe what remains. Use phase='future' and kind='future_enhancement' for "
+        "deferred or later-phase ideas rather than conditional=true. Only mark fulfilment or inventory active when "
+        "physical product delivery, pickup, or stock tracking is explicitly stated. An explicit exclusion "
         "can remove capability applicability. Do not infer scope, generate questions, or simulate implementation.\n"
         f"Domains: {data_json(sorted(DOMAINS))}\nCapabilities: {data_json(sorted(CAPABILITIES))}\n"
         f"Slots: {data_json(definitions)}\nInput: {data_json(context)}"

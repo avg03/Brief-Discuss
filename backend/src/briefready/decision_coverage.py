@@ -15,6 +15,15 @@ from briefready.answer_facts import COMPOSITE_DECISIONS
 from briefready.primary_catalog import primary_decision_aspects
 from briefready.project_context import ProjectContext, load_project_context
 
+_EVIDENCE_PATTERNS = {
+    "payment_method": re.compile(
+        r"\b(?:pay|payments?|accept|support)\b[^.!?]{0,75}\bUPI\b[^.!?]{0,55}\b(?:debit|credit)\b[^.!?]{0,30}\bcards?\b"
+        r"|^\s*UPI,\s*debit or credit cards?\.?\s*$", re.I),
+    "delivery_regions": re.compile(r"\b(?:deliver|delivery)\b[^.!?]{0,85}\b(?:within|up to)\b[^.!?]{0,45}\b\d+\s*km\b"
+                                   r"|^\s*(?:offer nationwide delivery|deliver nationwide)\.?\s*$", re.I),
+    "shipping_fees": re.compile(r"\bdelivery charges?\s+(?:depend on|are based on)\s+(?:the )?distance\b", re.I),
+}
+
 
 class Coverage(BaseModel):
     resolved: dict[str, list[UUID]] = Field(default_factory=dict)
@@ -42,6 +51,11 @@ def catalog_coverage(session: Session, project_id: UUID, *, projection: ProjectC
     aspects: dict[str, dict[str, list[tuple[UUID, list[str]]]]] = defaultdict(lambda: defaultdict(list))
     for row in data.requirements:
         metadata = row.decision_coverage or {}
+        tentative_condition = (
+            (metadata.get("conditional") and metadata.get("kind") not in {"requirement", "policy", "constraint"})
+            or metadata.get("kind") == "future_enhancement"
+            or metadata.get("phase") == "future"
+        )
         if metadata.get("superseded"):
             continue
         links = metadata.get("links", {}) if metadata.get("requirement_version") == row.version else {}
@@ -69,7 +83,7 @@ def catalog_coverage(session: Session, project_id: UUID, *, projection: ProjectC
                 continue
             if state == "resolved" and rule_id in composite_links:
                 continue
-            if state == "resolved" and row.status == "confirmed" and valid and not metadata.get("conditional"):
+            if state == "resolved" and row.status == "confirmed" and valid and not tentative_condition:
                 coverage.resolved.setdefault(rule_id, []).append(row.id)
                 coverage.statements.setdefault(rule_id, []).extend(quotes)
             else:
@@ -92,7 +106,15 @@ def catalog_coverage(session: Session, project_id: UUID, *, projection: ProjectC
                     coverage.resolved.setdefault(decision.rule_id, []).append(row.id)
                     coverage.statements.setdefault(decision.rule_id, []).append(answer.raw_text)
                     directly_answered.add(decision.rule_id)
-        if row.status != "confirmed" or not valid or metadata.get("conditional"):
+        if row.status != "confirmed" or not valid:
+            continue
+        if not tentative_condition:
+            for rule_id, pattern in _EVIDENCE_PATTERNS.items():
+                for quote in quotes:
+                    if pattern.search(quote) and not re.search(r"\b(?:no|not|never|maybe|might|probably|unsure|unless|except)\b|\?", quote, re.I):
+                        coverage.resolved.setdefault(rule_id, []).append(row.id)
+                        coverage.statements.setdefault(rule_id, []).append(quote)
+        if tentative_condition:
             continue
         if metadata.get("requirement_version") == row.version:
             for proof in metadata.get("reviewed_aspects", []):
@@ -162,7 +184,7 @@ def refresh_recorded_decisions(session: Session, project_id: UUID, affected: set
         if not relevant & affected:
             continue
         resolved = next((item for item in (key, alias) if item in coverage.resolved), None)
-        if resolved and decision.state != "answered":
+        if resolved and (decision.state != "answered" or question.state == "open"):
             decision.state = "answered"
             if question.state == "open":
                 question.state = "answered"

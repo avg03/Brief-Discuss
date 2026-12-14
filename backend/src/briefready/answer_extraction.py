@@ -11,9 +11,11 @@ from briefready.workflow_metrics import logger
 
 ANSWER_REVIEW_REQUEST_TIMEOUT = 3.0
 _DIRECT_REQUIREMENT = re.compile(
-    r"\b(?:must|should|shall|can tolerate|is required to|are required to|will be required to)\b", re.I
+    r"\b(?:must|should|shall|can tolerate|is required to|are required to|will be required to|"
+    r"can (?:also )?(?:join|approve|request|update|cancel|reschedule|receive))\b", re.I,
 )
-_QUALIFIED = re.compile(r"\b(?:ideally|prefer|would like|depending on|whether|consider|discuss|decide)\b", re.I)
+_QUALIFIED = re.compile(r"\b(?:ideally|prefer|would like|whether|consider|discuss|decide|remain open|tbd|not sure|maybe|might)\b", re.I)
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
 
 def needs_semantic_extraction(local: list[AnswerFact]) -> bool:
@@ -55,27 +57,34 @@ def enrich_answer(raw: str, local: list[AnswerFact] | None = None, *,
         if not candidates:
             result.append(replace(fact, uncertain=True))
             continue
-        if len({item.text.casefold() for item in candidates}) != len(candidates):
-            result.append(replace(fact, uncertain=True))
-            continue
-        # Keep the literal clause if reviewed excerpts leave any material words uncovered.
-        covered = list(fact.text)
-        for item in sorted(candidates, key=lambda proposal: proposal.evidence.start):
+        covered = list(raw[fact.start:fact.end])
+        seen = set()
+        supported = []
+        for item in candidates:
             span = item.evidence
+            from briefready.numeric_normalization import canonical_numbers
+
+            if canonical_numbers(span.quote) != canonical_numbers(item.text):
+                continue
+            identity = (item.text.casefold(), span.start, span.end)
+            if identity in seen:
+                continue
+            seen.add(identity)
             start, end = span.start - fact.start, span.end - fact.start
             covered[start:end] = " " * (end - start)
-        original_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", fact.text))
-        proposal_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", " ".join(item.text for item in candidates)))
-        has_uncovered = re.search(r"\w", re.sub(r"\b(?:and|also)\b", "", "".join(covered), flags=re.I))
-        if original_numbers != proposal_numbers or (has_uncovered and not any(
-            item.resolved_decision_ids or item.fact_key or item.qualifier for item in candidates
-        )):
+            supported.append(AnswerFact(item.text, span.start, span.end, key=item.fact_key,
+                                        decisions=tuple(item.resolved_decision_ids), attributes=FactAttributes.model_validate(
+                                            item.model_dump(include=set(FactAttributes.model_fields))),
+                                        related_decisions=tuple(item.decision_ids)))
+        residual = re.sub(
+            r"\b(?:if|when|then|and|also|yes|no|the|a|an|to|for|of|with|their|they|can|should|must)\b",
+            "", "".join(covered), flags=re.I,
+        )
+        if re.search(r"\w", residual):
+            result.extend(replace(item, literal_only=True) if not item.decisions else item for item in supported)
+            # Keep the whole source as context for what remains unresolved, even if an
+            # excerpt was enough to confirm a separate policy.
             result.append(replace(fact, uncertain=True))
-            continue
-        result.extend(AnswerFact(item.text, item.evidence.start, item.evidence.end, key=item.fact_key,
-                                 decisions=tuple(item.resolved_decision_ids), attributes=FactAttributes.model_validate(
-                                     item.model_dump(include=set(FactAttributes.model_fields))),
-                                 related_decisions=tuple(item.decision_ids)) for item in candidates)
-        if has_uncovered:
-            result.append(AnswerFact(fact.text, fact.start, fact.end, uncertain=True))
+        else:
+            result.extend(supported)
     return result

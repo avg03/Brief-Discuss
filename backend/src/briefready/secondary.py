@@ -43,23 +43,29 @@ def next_secondary_questions(
     if any(finding.priority is not None for finding in eligible):
         eligible.sort(key=finding_order)
     selected = []
+    seen_decisions: set[str] = set()
     used_wording = set()
     groups = set()
+    severity_bias = {"high": -0.10, "medium": -0.05, "low": 0.05}
     limit = min(remaining, policy.group_size)
     while eligible and len(selected) < limit:
+        eligible_order = {finding.decision_id: index for index, finding in enumerate(eligible)}
+
         def choice_key(finding: Finding) -> tuple:
             group = (finding.capability, finding.review_dimension)
             overlaps = bool(all(group) and group in groups)
-            return (not finding.critical, -(finding.priority or 0) + (0.12 if overlaps else 0),
+            # Without a verified symbolic trace, keep business severity from being inverted by generic frequency weights.
+            severity_offset = 0.0 if finding.scenario_trace_id else severity_bias.get(finding.severity, 0.0)
+            return (not finding.critical, -(finding.priority or 0) + (0.12 if overlaps else 0) + severity_offset,
                     eligible_order[finding.decision_id])
 
-        eligible_order = {finding.decision_id: index for index, finding in enumerate(eligible)}
         item = min(eligible, key=choice_key)
         eligible.remove(item)
         wording = normalized_question(item.question)
-        if wording in used_wording:
+        if item.decision_id in seen_decisions or wording in used_wording:
             continue
         selected.append(item)
+        seen_decisions.add(item.decision_id)
         used_wording.add(wording)
         groups.add((item.capability, item.review_dimension))
     return selected

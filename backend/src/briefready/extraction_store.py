@@ -12,6 +12,7 @@ from briefready.decision_coverage import refresh_recorded_decisions
 from briefready.errors import ModelOutputError
 from briefready.models import AnswerRecord, EvidenceRecord, ProjectRecord, RequirementRecord, RequirementRevisionRecord, SourceRecord
 from briefready.repository import ConflictError, NotFoundError
+from briefready.scope_events import record_scope_change, requirement_keys
 
 
 def apply_extraction(
@@ -91,9 +92,12 @@ def apply_extraction(
                 )
             )
         created.append(requirement)
-    project.version += 1
     project.status = "clarifying_primary"
+    record_scope_change(session, project, "intake_extraction", created, origin_ids=[source.id])
     session.flush()
+    from briefready.incremental_quality import run_incremental_quality
+
+    run_incremental_quality(session, project_id, checkpoint="after_intake_extraction")
     return created
 
 
@@ -109,7 +113,7 @@ def apply_review_repairs(session: Session, project_id: UUID, version: int, repai
     affected: set[str] = set()
     replacements: set[str] = set()
     reviewed_spans: list[EvidenceRecord] = []
-    count = 0
+    changed: list[RequirementRecord] = []
     for repair in repairs:
         message = messages.get(repair.message_id)
         if message is None or not set(repair.decision_ids) <= known or not repair.quote.strip():
@@ -117,8 +121,9 @@ def apply_review_repairs(session: Session, project_id: UUID, version: int, repai
         offset = message["text"].find(repair.quote)
         if offset < 0 or not repair.statement.strip():
             continue
-        number_pattern = r"\d+(?:[,.]\d+)*"
-        if set(re.findall(number_pattern, repair.statement)) - set(re.findall(number_pattern, repair.quote)):
+        from briefready.numeric_normalization import numbers_supported
+
+        if not numbers_supported(repair.statement, repair.quote):
             continue
         if not repair.conditional and re.search(r"\b(?:if possible|maybe|might|unsure|depending on)\b", repair.quote, re.I):
             continue
@@ -155,19 +160,20 @@ def apply_review_repairs(session: Session, project_id: UUID, version: int, repai
         if not repair.conditional and not repair.remaining_aspects:
             reviewed_spans.append(span)
             replacements.update(repair.replace_unclear_fact_ids)
-        count += 1
-    if count:
-        affected.update(_retire_review_placeholders(session, project_id, reviewed_spans, replacements))
-        project.version += 1
+        changed.append(row)
+    if changed:
+        retired, previous_keys = _retire_review_placeholders(session, project_id, reviewed_spans, replacements)
+        affected.update(key.removeprefix("decision:") for key in previous_keys if key.startswith("decision:"))
         refresh_recorded_decisions(session, project_id, affected)
+        record_scope_change(session, project, "evidence_repair", [*changed, *retired], previous_keys=previous_keys)
         session.flush()
     return project.version
 
 
 def _retire_review_placeholders(session: Session, project_id: UUID, replacements: list[EvidenceRecord],
-                                reviewed_ids: set[str]) -> set[str]:
+                                reviewed_ids: set[str]) -> tuple[list[RequirementRecord], set[str]]:
     if not replacements:
-        return set()
+        return [], set()
     spans = defaultdict(list)
     windows = defaultdict(list)
     for span in replacements:
@@ -178,7 +184,8 @@ def _retire_review_placeholders(session: Session, project_id: UUID, replacements
             EvidenceRecord.requirement_version == RequirementRecord.version))
     for row, span in pairs:
         spans[row].append(span)
-    affected: set[str] = set()
+    previous_keys: set[str] = set()
+    retired: list[RequirementRecord] = []
     for row, evidence in spans.items():
         data = row.decision_coverage or {}
         if data.get("superseded") or data.get("conditional") or data.get("remaining_aspects"):
@@ -195,11 +202,12 @@ def _retire_review_placeholders(session: Session, project_id: UUID, replacements
             if re.search(r"\w", "".join(uncovered)):
                 break
         else:
-            affected.update(data.get("links", {}))
+            previous_keys.update(requirement_keys(row))
+            retired.append(row)
             session.add(RequirementRevisionRecord(requirement_id=row.id, from_version=row.version,
                 to_version=row.version + 1, old_text=row.text, new_text=row.text, old_status=row.status,
                 new_status=row.status, editor="evidence_repair"))
             row.version += 1
             row.decision_coverage = {**data, "superseded": True, "links": {}, "requirement_version": row.version}
-    return affected
+    return retired, previous_keys
 

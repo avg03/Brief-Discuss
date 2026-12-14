@@ -7,7 +7,9 @@ from uuid import UUID
 from langgraph.types import Command
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
+from briefready.contracts import ConversationDoubtProof, SpokenAnswer
 from briefready.db import session_scope
 from briefready.answer_extraction import enrich_answer, needs_semantic_extraction
 from briefready.answer_facts import extract_answer_facts
@@ -24,6 +26,7 @@ from briefready.repository import (
 from briefready.security import issue_owner_token, require_project_owner
 from briefready.primary_state import empty_dialogue
 from briefready.primary_turn import new_primary_strategy, save_primary_turn
+from briefready.workflow_metrics import logger
 
 
 class Graph(Protocol):
@@ -70,12 +73,13 @@ class ProjectService:
         self.ensure_workflow_started(created.project_id)
         return created
 
-    def create_user_project(self, source_text: str) -> CreatedUserProject:
+    def create_user_project(self, source_text: str, *, recognized_text: str | None = None,
+                            owner_account_id: UUID | None = None) -> CreatedUserProject:
         """Store the unchanged request and issue its owner credential once."""
         credential = issue_owner_token()
         with session_scope(self.engine) as session:
-            project = create_project(session, credential.digest)
-            source = add_source(session, project.id, source_text)
+            project = create_project(session, credential.digest, owner_account_id=owner_account_id)
+            source = add_source(session, project.id, source_text, recognized_text=recognized_text)
             strategy = new_primary_strategy()
             if strategy:
                 project.primary_dialogue = {**empty_dialogue(), "strategy": strategy}
@@ -100,10 +104,17 @@ class ProjectService:
                     None,
                 )
                 if resolved is None:
-                    return
-                self.graph.invoke(Command(resume={
-                    "question_id": str(resolved.id), "resolution": resolved.state,
-                }), config)
+                    if any(str(row.id) in checkpoint_ids and row.state == "open" for row in rows):
+                        return
+                    # This obsolete interrupt has no authoritative question to resolve.
+                    if checkpoint_ids:
+                        self.graph.invoke(Command(resume={
+                            "question_id": sorted(checkpoint_ids)[0], "resolution": "deferred",
+                        }), config)
+                else:
+                    self.graph.invoke(Command(resume={
+                        "question_id": str(resolved.id), "resolution": resolved.state,
+                    }), config)
             open_rows = [row for row in rows if row.state == "open"]
             if open_rows:
                 self.graph.invoke({
@@ -126,14 +137,19 @@ class ProjectService:
         owner_token: str,
         *,
         expected_project_version: int,
+        voice: SpokenAnswer | None = None,
+        conversation_doubt: ConversationDoubtProof | None = None,
     ) -> SubmittedAnswer:
         adaptive = save_primary_turn(self.engine, project_id, question_id, raw_text, idempotency_key,
-                                     owner_token, expected_project_version)
+                                     owner_token, expected_project_version, voice=voice, conversation_doubt=conversation_doubt)
         if adaptive is not None:
-            self.ensure_workflow_started(project_id)
+            if self.graph is not None:
+                self.ensure_workflow_started(project_id)
             return adaptive
         reviewed_facts = None
-        if raw_text.strip():
+        # A conversation presentation is revision-bound. Reconcile it within the
+        # answer transaction so a model call cannot strand a pending reservation.
+        if conversation_doubt is None and raw_text.strip():
             local = extract_answer_facts(raw_text)
             if needs_semantic_extraction(local):
                 with session_scope(self.engine) as session:
@@ -144,7 +160,8 @@ class ProjectService:
                                 and question.form_schema.get("kind") == "long_text")
                     if eligible:
                         submit_answer(session, project_id, question_id, raw_text, idempotency_key,
-                                      expected_project_version=expected_project_version, reserve_only=True)
+                                      expected_project_version=expected_project_version, reserve_only=True, voice=voice,
+                                      conversation_doubt=conversation_doubt)
                         definitions = [{"id": row.rule_id, "decision": row.topic} for row in session.scalars(
                             select(DecisionRecord).where(DecisionRecord.project_id == project_id,
                                                          DecisionRecord.rule_id.is_not(None)))]
@@ -162,8 +179,21 @@ class ProjectService:
                 idempotency_key,
                 expected_project_version=expected_project_version,
                 reviewed_facts=reviewed_facts,
+                voice=voice,
+                conversation_doubt=conversation_doubt,
             )
-        self.ensure_workflow_started(project_id)
+        if self.graph is not None:
+            self.ensure_workflow_started(project_id)
+        import os
+        if os.getenv("BRIEFREADY_WORKING_MEMORY_URL", "").strip():
+            from briefready.working_memory import project_memory
+            from briefready.repository import ConflictError
+
+            try:
+                _, rev = self.get_project_status(project_id)
+                project_memory(self.engine, project_id, rev)
+            except (ConflictError, SQLAlchemyError):
+                logger.info("working_memory_refresh_pending project_id=%s", project_id)
         return result
 
 

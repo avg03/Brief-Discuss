@@ -3,6 +3,7 @@
 from collections import Counter
 from hashlib import sha256
 import re
+from time import perf_counter
 from typing import Literal, Protocol, TypeVar
 from uuid import UUID
 
@@ -13,7 +14,7 @@ from briefready.dependency_graph import DecisionImpact, GraphDecision, graph_fin
 from briefready.errors import ModelOutputError, ModelUnavailableError
 from briefready.freelancer_recognition import ground_capabilities, recognize
 from briefready.prompt_data import data_json
-from briefready.simulation import ConfirmedFeature, Finding, Scenario, SimulationResult, SuggestedModule
+from briefready.simulation import CapabilityDiscovery, ConfirmedFeature, Finding, Scenario, SimulationResult, SuggestedModule
 
 
 ENGINE_VERSION = 3
@@ -98,7 +99,7 @@ def prompt_scope(features: list[ConfirmedFeature]) -> list[ConfirmedFeature]:
     """Send whole evidence items and keep private profile answers out of provider prompts."""
     remaining = PROMPT_SCOPE_LIMIT
     scope = []
-    for feature in sorted(features, key=lambda feature: str(feature.requirement_id)):
+    for feature in sorted(features, key=lambda feature: (not feature.conversation_reviewed, str(feature.requirement_id))):
         cost = len(data_json(feature.model_dump(mode="json")))
         if not feature.private_profile and feature.evidence and cost <= remaining:
             scope.append(feature)
@@ -134,6 +135,7 @@ def simulate_v3(
     cached_classifications=(),
     source_revision: int = 0,
     classification_network: bool = True,
+    previous_recognition: SimulationResult | None = None,
 ) -> SimulationResult:
     definition = load_dependency_graph()
     by_id = {feature.requirement_id: feature for feature in confirmed if not feature.private_profile}
@@ -156,29 +158,57 @@ def simulate_v3(
             response = provider.generate(prompt, schema, reasoning=reasoning)
             if not isinstance(response, schema):
                 raise ModelOutputError("Unexpected simulation response schema")
-        except ModelUnavailableError:
+        except ModelUnavailableError as exc:
             unavailable = True
             diagnostics["model_failures"] += 1
+            reason = exc.code if exc.code in {"ReadTimeout", "ConnectTimeout", "ConnectError"} else "provider_unavailable"
+            diagnostics[f"model_failure_{schema.__name__}_{reason}"] += 1
             return None
-        except (ModelOutputError, ValidationError):
+        except (ModelOutputError, ValidationError) as exc:
             diagnostics["model_failures"] += 1
+            reason = exc.code if isinstance(exc, ModelOutputError) else "schema_validation"
+            diagnostics[f"model_failure_{schema.__name__}_{reason}"] += 1
             return None
         diagnostics["model_responses"] += 1
         return response
 
     bounded = prompt_scope(features)
+    scope_versions = {feature.requirement_id: feature.requirement_version for feature in features}
+    conversation_only = False
+    if previous_recognition is not None:
+        previous_versions = previous_recognition.scope_versions
+        changed = [feature for feature in features if previous_versions.get(feature.requirement_id) != feature.requirement_version]
+        conversation_only = bool(changed and all(feature.conversation_reviewed for feature in changed)
+                                and previous_versions.keys() <= scope_versions.keys()
+                                and (previous_recognition.capability_discovery or not previous_recognition.model_used))
+    discovery: dict[UUID, CapabilityDiscovery] = {}
     active, excluded, candidates = recognize(
         features, definition, generate if provider is not None else None, diagnostics, model_scope=bounded,
+        previous=previous_recognition, conversation_only=conversation_only, outcomes=discovery,
     )
-    excluded.update(capability.removeprefix("exclude:") for feature in features
-                    for capability in feature.capabilities if capability.startswith("exclude:"))
     classifications = ground_capabilities(
         features, definition, active, excluded, classifier, cached_classifications,
         source_revision, diagnostics, allow_network=classification_network,
     )
+    from briefready.capabilities import has_branch_evidence
+
+    for feature in features:
+        values = active[feature.requirement_id]
+        for capability in values & {"inspection_pricing", "inspection_fee"}:
+            if not has_branch_evidence(capability, [span.quote for span in feature.evidence], definition):
+                values.remove(capability)
+                diagnostics["unsupported_branch_mappings"] += 1
+    graph_start = perf_counter()
     if "online_ordering" in excluded:
         excluded.update({"checkout", "whatsapp_ordering", "delivery"})
     capabilities = {key: values - excluded for key, values in active.items()}
+    for key, outcome in discovery.items():
+        outcome.verified_mappings = {capability: witness for capability, witness in outcome.verified_mappings.items()
+                                     if capability in capabilities[key]}
+        if outcome.status == "mapped" and not capabilities[key]:
+            outcome.status = "excluded" if active[key] & excluded else "unmapped"
+        if outcome.conversation:
+            diagnostics[f"conversation_discovery_{outcome.status}"] += 1
     all_caps = set().union(*capabilities.values())
     traversal_caps = all_caps | {f"exclude:{capability}" for capability in excluded}
     covered = set(resolved_decisions) | set(primary_decisions)
@@ -204,6 +234,7 @@ def simulate_v3(
             priority=priority_score(node.impact, len(nx.descendants(graph, node.id))),
         ))
     diagnostics["graph_findings"] = len(findings)
+    graph_ms = round((perf_counter() - graph_start) * 1000)
     tasks: list[TaskReview] = []
     if provider is not None and task_review and bounded and all_caps:
         prompt_data = {
@@ -254,6 +285,7 @@ def simulate_v3(
         discovery_status = "degraded"
     unique_modules = {(module.triggering_requirement_id, normalized_question(module.name)): module for module in modules}
     return SimulationResult(
+        timings_ms={"graph_compute_ms": graph_ms},
         modules=list(unique_modules.values()), findings=sorted(findings, key=finding_order),
         model_used=bool(tasks or diagnostics["mapping_supported"]), graph_version=definition.version,
         graph_fingerprint=graph_fingerprint(), engine_version=ENGINE_VERSION,
@@ -261,7 +293,7 @@ def simulate_v3(
         excluded_capabilities=sorted(excluded), review_candidates=candidates,
         task_reviews=[task.model_dump(mode="json") for task in tasks], diagnostics=dict(diagnostics),
         capability_classifications=classifications,
-        scope_versions={feature.requirement_id: feature.requirement_version for feature in features},
+        capability_discovery=discovery, scope_versions=scope_versions,
         discovery_status=discovery_status,
     )
 

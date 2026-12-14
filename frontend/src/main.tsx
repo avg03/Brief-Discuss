@@ -1,15 +1,22 @@
-import { StrictMode, useEffect, useRef, useState } from "react";
+import { StrictMode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ApiError, optional, projectApi, request } from "./api";
+import { ApiError, needsReconciliation, optional, projectApi, request } from "./api";
 import type { Access, Brief, Quality, Question, Requirement, Workflow } from "./api";
 import { Badge, BriefContent, briefText, Icon, label, Notice, QuestionCard, RequirementCard } from "./components";
-import { Delivery, download, ShareView } from "./delivery";
+import { BriefHistory, Delivery, download, ShareView } from "./delivery";
 import { Intake } from "./intake";
+import { InviteGate } from "./invite";
+import { LivingBriefEditor } from "./living-brief";
+import { Conversation, conversationEnabled } from "./conversation";
+import { ReviewDoubtCard, useInGapDoubt } from "./review-doubt";
+import { Recommendations } from "./recommendations";
+import { setSpeechMuted, stopAudio, unlockPlaybackSession, useSpeechMute, voiceSessionId } from "./audio";
+import { SpeechControllerProvider, useSpeechController } from "./speech-controller";
+import { managedSpeechEnabled } from "./speech-mode";
 import freelancerGuide from "./assets/freelancer-cutout.png";
 import freelancerWalk from "./assets/freelancer-walk.webp";
 import "./style.css";
 
-const storageKey = "briefready.owner";
 const statusNames = ["confirmed", "unclear", "missing"] as const;
 const automaticProgress: Record<string, string | undefined> = {
   compile_primary: "Reviewing your request and all answers…",
@@ -23,7 +30,7 @@ type Snapshot = {
   workflow: Workflow; requirements: Requirement[]; questions: Question[]; brief: Brief | null;
   quality: Quality | null;
 };
-function savedAccess(): Access | null {
+function savedAccess(storageKey: string): Access | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(storageKey) ?? "null") as Access | null;
     return value?.project_id && value.owner_token ? value : null;
@@ -39,12 +46,25 @@ async function load(access: Access): Promise<Snapshot> {
   return { project, workflow, requirements, questions, brief, quality };
 }
 
-function Workspace() {
-  const [access, setAccess] = useState<Access | null>(savedAccess);
+function Workspace({ accountId, logout }: { accountId: string; logout: () => void }) {
+  const storageKey = `briefready.owner.${accountId}`;
+  const [access, setAccess] = useState<Access | null>(() => savedAccess(storageKey));
+  return <SpeechControllerProvider access={managedSpeechEnabled ? access ?? undefined : undefined}>
+    <ProjectWorkspace access={access} setAccess={setAccess} storageKey={storageKey} logout={logout}/>
+  </SpeechControllerProvider>;
+}
+
+function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
+  access: Access | null; setAccess: (value: Access | null) => void; storageKey: string; logout: () => void;
+}) {
+  const activeAccess = useRef(access);
+  const busyRef = useRef(Boolean(access));
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(Boolean(access));
   const [busyText, setBusyText] = useState("Opening project…");
   const [thinking, setThinking] = useState(false);
+  const [reviewStage, setReviewStage] = useState<{ projectId: string; version: number } | null>(null);
+  const [conversationBusy, setConversationBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [briefOpen, setBriefOpen] = useState(false);
@@ -55,12 +75,28 @@ function Workspace() {
   const [ackQuality, setAckQuality] = useState(false);
   const [showAccess, setShowAccess] = useState(false);
   const [focusBrief, setFocusBrief] = useState(false);
+  const [acknowledging, setAcknowledging] = useState(false);
+  const acknowledgementTimer = useRef<number>(undefined);
+  const muted = useSpeechMute();
+  const speech = useSpeechController();
+  const upgraded = Boolean(snapshot?.workflow.intelligence_upgrade);
+  useEffect(() => () => window.clearTimeout(acknowledgementTimer.current), []);
+
+  function acknowledgeDoubt() {
+    if (!upgraded) return;
+    setAcknowledging(true);
+    window.clearTimeout(acknowledgementTimer.current);
+    acknowledgementTimer.current = window.setTimeout(() => setAcknowledging(false), 2000);
+  }
 
   function remember(value: Access) {
+    activeAccess.current = value;
     setAccess(value);
     try { sessionStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Access remains usable in memory. */ }
   }
   function closeProject() {
+    stopAudio();
+    activeAccess.current = null;
     setAccess(null); setSnapshot(null); setBriefOpen(false); setPreview(null); setEdit(null);
     setShowAccess(false); setAckDraft(false); setAckQuality(false);
     setFilter("all"); setError(""); setNotice(""); setFocusBrief(false);
@@ -68,25 +104,37 @@ function Workspace() {
   }
   useEffect(() => {
     let active = true;
-    const saved = savedAccess();
-    if (saved) load(saved).then(value => {
-      if (!active) return;
-      setSnapshot(value);
-      return advanceWorkspace(saved, value, () => active).then(updated => {
-        if (active) setSnapshot(updated);
+    const saved = savedAccess(storageKey);
+    if (saved) {
+      busyRef.current = true;
+      load(saved).then(value => {
+        if (!active) return;
+        setSnapshot(value);
+        return advanceWorkspace(saved, value, () => active).then(updated => {
+          if (active) setSnapshot(updated);
+        });
+      }).catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : "Could not reopen the project.");
+      }).finally(() => {
+        if (active) {
+          busyRef.current = false;
+          setBusy(false);
+        }
       });
-    }).catch((cause: unknown) => {
-      if (active) setError(cause instanceof Error ? cause.message : "Could not reopen the project.");
-    }).finally(() => { if (active) setBusy(false); });
+    } else {
+      busyRef.current = false;
+    }
     return () => { active = false; };
-  }, []);
+  }, [storageKey]);
 
   async function run(task: () => Promise<void>, progress = "Saving your changes…") {
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusyText(progress);
     setBusy(true); setError(""); setNotice("");
     try { await task(); return true; }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Something went wrong."); return false; }
-    finally { setBusy(false); }
+    finally { busyRef.current = false; setBusy(false); }
   }
   async function open(value: Access) {
     await run(async () => {
@@ -107,27 +155,48 @@ function Workspace() {
     }
     const progress = automaticProgress[current.workflow.next_action];
     if (!progress || !active()) return current;
-    function showStage(action: string) {
+    function showStage(action: string, revision: number) {
       const message = automaticProgress[action];
       if (message) setBusyText(message);
       setThinking(action === "run_simulation");
+      setReviewStage(prev => {
+        if (!conversationEnabled || !["compile_primary", "run_simulation", "run_quality"].includes(action)) return null;
+        if (prev?.projectId === value.project_id && prev.version === revision) return prev;
+        return { projectId: value.project_id, version: revision };
+      });
     }
 
     let advancing = true;
     let statusTimer: number | undefined;
     async function refreshStage() {
       try {
-        const { next_action } = await api<Workflow>("/workflow");
-        if (advancing && active()) showStage(next_action);
+        const { next_action, project_version } = await api<Workflow>("/workflow");
+        if (advancing && active()) {
+          showStage(next_action, project_version);
+          if (conversationEnabled && next_action === "answer_secondary") {
+            const live = await load(value);
+            if (advancing && active() && live.questions.some(item => item.state === "open" && item.planning?.workflow_doubt_id)) {
+              setSnapshot(live);
+            }
+          }
+        }
       } catch { /* The advance request handles actionable errors. */ }
       if (advancing && active()) statusTimer = window.setTimeout(refreshStage, 1500);
     }
-    showStage(current.workflow.next_action);
+    showStage(current.workflow.next_action, current.workflow.project_version);
     statusTimer = window.setTimeout(refreshStage, 1500);
     try {
-      await api("/workflow/advance", {
-        method: "POST", body: { expected_project_version: current.workflow.project_version },
-      });
+      try {
+        await api("/workflow/advance", {
+          method: "POST", body: { expected_project_version: current.workflow.project_version },
+        });
+      } catch (cause) {
+        if (!needsReconciliation(cause)) throw cause;
+        const saved = await load(value);
+        if (active()) setSnapshot(saved);
+        if (!automaticProgress[saved.workflow.next_action]) return saved;
+        throw cause;
+      }
       const updated = await load(value);
       return updated;
     } catch (cause) {
@@ -141,20 +210,35 @@ function Workspace() {
     } finally {
       advancing = false;
       window.clearTimeout(statusTimer);
-      if (active()) setThinking(false);
+      if (active()) { setThinking(false); setReviewStage(null); }
     }
   }
   async function extract(value: Access, current: Snapshot) {
-    await projectApi(value)("/extract", {
-      method: "POST", body: { expected_project_version: current.workflow.project_version },
-    });
+    try {
+      await projectApi(value)("/extract", {
+        method: "POST", body: { expected_project_version: current.workflow.project_version },
+      });
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) {
+        const synced = await load(value);
+        if (synced.workflow.next_action !== "extract") {
+          setSnapshot(synced);
+          setSnapshot(await advanceWorkspace(value, synced));
+          return;
+        }
+      }
+      throw cause;
+    }
     const extracted = await load(value);
     setSnapshot(extracted);
     setSnapshot(await advanceWorkspace(value, extracted));
   }
-  async function create(source: string) {
+  async function create(source: string, recognized?: string) {
+    unlockPlaybackSession();
     await run(async () => {
-      const value = await request<Access>("/api/projects", { method: "POST", body: { raw_request: source } });
+      const value = await request<Access>("/api/projects", {
+        method: "POST", body: { raw_request: source, recognized_text: recognized },
+      });
       remember(value);
       const created = await load(value);
       setSnapshot(created);
@@ -165,12 +249,24 @@ function Workspace() {
     method?: string; fields?: object; headers?: Record<string, string>; continueWorkflow?: boolean; projectVersion?: boolean;
     after?: (value: T) => void;
   } = {}) {
-    if (!access || !snapshot) return false;
+    if (!access || !snapshot || busy) return false;
     return run(async () => {
       const api = projectApi(access);
       try {
         const body = { ...fields, ...(projectVersion ? { expected_project_version: snapshot.workflow.project_version } : {}) };
-        const result = await api<T>(path, { method, body, headers });
+        const send = () => api<T>(path, { method, body, headers });
+        const isAnswer = path.endsWith("/answers") && Boolean(headers?.["Idempotency-Key"]);
+        let result: T;
+        try {
+          result = await send();
+        } catch (cause) {
+          // Replay only a keyed answer with the exact original request after an uncertain response.
+          if (!isAnswer || !needsReconciliation(cause) ||
+              !(cause instanceof ApiError) || ![0, 408, 502, 504].includes(cause.status)) throw cause;
+          const saved = await load(access);
+          setSnapshot(saved);
+          result = await send();
+        }
         after?.(result);
         if (continueWorkflow) setBusyText("Checking what comes next…");
         const turn = path.endsWith("/answers") ? result as {
@@ -191,7 +287,7 @@ function Workspace() {
         setSnapshot(updated);
         if (continueWorkflow) setSnapshot(await advanceWorkspace(access, updated));
       } catch (cause) {
-        if (cause instanceof ApiError && [409, 503].includes(cause.status)) {
+        if (needsReconciliation(cause)) {
           try { setSnapshot(await load(access)); } catch { /* Keep the original error. */ }
         }
         throw cause;
@@ -201,9 +297,34 @@ function Workspace() {
   function copy(value: string) {
     void run(async () => { await navigator.clipboard.writeText(value); setNotice("Copied to clipboard."); });
   }
+  function saveQuestion(questionId: string, value: string, key: string, recognized: string,
+    presentation?: { doubtId: string; sessionId: string; revision: number }) {
+    return write(`/questions/${questionId}/answers`, {
+      fields: { raw_text: value,
+        ...(recognized && access ? { voice: { recognized_text: recognized, session_id: voiceSessionId(access.project_id) } } : {}),
+        ...(presentation ? { conversation_doubt: { doubt_id: presentation.doubtId, session_id: presentation.sessionId },
+          expected_project_version: presentation.revision } : {}),
+      }, headers: { "Idempotency-Key": key }, continueWorkflow: true, projectVersion: !presentation,
+    });
+  }
   const openQuestions = snapshot?.questions.filter(question => question.state === "open") ?? [];
   const activeQuestion = openQuestions[0];
+  const questionGroup = snapshot?.questions.filter(item => item.phase === activeQuestion?.phase &&
+    item.planning?.living_proposal_id === activeQuestion?.planning?.living_proposal_id) ?? [];
   const activeQuestionId = activeQuestion?.id;
+  const readQuestion = useEffectEvent(() => {
+    if (!upgraded || conversationEnabled || busy || !activeQuestion || !snapshot) return;
+    const origin = activeQuestion.phase === "secondary" ? "freelancer_followup" : "primary_discovery";
+    speech.reportDisplayed(activeQuestion.id, snapshot.workflow.project_version, origin, activeQuestion.prompt);
+    speech.speak({
+      id: activeQuestion.id,
+      revision: snapshot.workflow.project_version,
+      origin,
+      text: activeQuestion.prompt,
+      auto: true,
+    });
+  });
+  useEffect(() => { readQuestion(); }, [activeQuestionId, upgraded, busy]);
   const focusedQuestion = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!busy && activeQuestionId !== focusedQuestion.current) {
@@ -225,7 +346,7 @@ function Workspace() {
   const mustRegenerate = snapshot?.workflow.next_action === "generate_brief";
 
   function scopePanel(data: Snapshot) {
-    const current = data.requirements.filter(item => !item.resolved_gap);
+    const current = data.requirements.filter(item => !item.resolved_gap && !item.decision_coverage?.superseded);
     const resolved = data.requirements.filter(item => item.resolved_gap);
     const visible = current.filter(item => filter === "all" || item.status === filter);
     return <details className="disclosure"><summary>Scope and evidence <span className="muted">{current.length} requirements</span></summary>
@@ -271,21 +392,28 @@ function Workspace() {
           <button disabled={busy || edit !== null || (brief?.incomplete && !ackDraft)}>Confirm I reviewed this draft</button>
         </form>}
       </section>
-      {brief && <details className="disclosure card item-card">
-        <summary>Quality audit</summary><div className="stack compact"><p className="muted">Check requirement wording, evidence, and whether this draft matches the current scope.</p>
-        {data.quality && <div className="stack compact">
+      {brief && <details className="disclosure card item-card" open={upgraded || undefined}>
+        <summary>{upgraded ? "Publication status" : "Quality audit"}</summary><div className="stack compact">
+        {upgraded ? <p>{brief.validation_status === "validated" ? "The current brief passed independent verification."
+          : brief.verification_retry_available ? "Your draft is ready, but final verification could not be completed."
+            : "The current draft is available. Verified publication is pending."}</p> :
+          <p className="muted">Check requirement wording, evidence, and whether this draft matches the current scope.</p>}
+        {brief.verification_retry_available && <button disabled={busy}
+          onClick={() => void write("/brief/verify")}>Retry independent verification</button>}
+        {!upgraded && data.quality && <div className="stack compact">
           <div className="actions"><Badge value={data.quality.stale ? "stale" : data.quality.report.document_audit_status}/><span className="muted">Semantic review: {label(data.quality.report.semantic_review_status)}</span></div>
           <p>{data.quality.report.summary.unresolved_count} unresolved · {data.quality.report.summary.unknown_count} unknown checks</p>
           {[...data.quality.report.document_issues, ...data.quality.report.summary.blockers].map((issue, index) => <p className="finding" key={index}>{issue}</p>)}
           {data.quality.report.audits.map(item => <details key={item.requirement_id}><summary>{data.requirements.find(requirement => requirement.id === item.requirement_id)?.text ?? "Earlier requirement"}</summary>
             <ul className="criteria">{item.criteria.map(criterion => <li key={criterion.characteristic}><strong>{label(criterion.characteristic)}</strong><Badge value={criterion.outcome}/><p>{criterion.reason}</p></li>)}</ul></details>)}
         </div>}
-        {data.workflow.next_action === "finalize_draft" && brief?.review_status === "reviewed_draft" && readyQuality?.finalization_allowed && <form className="stack compact" onSubmit={event => {
+        {data.workflow.next_action === "finalize_draft" && brief?.review_status === "reviewed_draft" && readyQuality?.finalization_allowed &&
+          (!upgraded || brief.validation_status === "validated") && <form className="stack compact" onSubmit={event => {
           event.preventDefault();
           void write("/brief/finalize", { fields: { confirm_finalize: true, allow_incomplete: ackDraft, acknowledge_unknown_quality: ackQuality } });
         }}>
           {needsIncomplete && <label className="checkline"><input type="checkbox" required checked={ackDraft} onChange={event => setAckDraft(event.target.checked)}/>Finalize with unresolved items labeled incomplete.</label>}
-          {needsUnknown && <label className="checkline"><input type="checkbox" required checked={ackQuality} onChange={event => setAckQuality(event.target.checked)}/>I acknowledge the remaining unknown quality results.</label>}
+          {needsUnknown && <label className="checkline"><input type="checkbox" required checked={ackQuality} onChange={event => setAckQuality(event.target.checked)}/>I acknowledge the items that still need review.</label>}
           <button className="primary" disabled={busy || (needsIncomplete && !ackDraft) || (needsUnknown && !ackQuality)}>Finalize draft</button>
         </form>}
       </div></details>}
@@ -313,18 +441,52 @@ function Workspace() {
     }, "Preparing download…");
   }
 
-  return <><div className="boutique-scene" aria-hidden="true"/>
-    <div className="app boutique-workspace" inert={busy} aria-busy={busy}>
+  async function refreshLivingBrief(continueWorkflow: boolean) {
+    const sameProject = () => activeAccess.current?.project_id === access?.project_id
+      && activeAccess.current?.owner_token === access?.owner_token;
+    if (!access || !sameProject()) return false;
+    if (continueWorkflow) {
+      setBriefOpen(false); setPreview(null); setEdit(null); setAckDraft(false); setAckQuality(false);
+    }
+    return run(async () => {
+      const updated = await load(access);
+      if (!sameProject()) return;
+      setSnapshot(updated);
+      if (continueWorkflow) {
+        const next = await advanceWorkspace(access, updated, sameProject);
+        if (sameProject()) setSnapshot(next);
+      }
+    }, continueWorkflow ? "Refreshing the brief after your changes…" : "Refreshing the project…");
+  }
+
+  const integratedVoice = conversationEnabled && !!access && !!snapshot;
+  const inGap = useInGapDoubt(
+    access,
+    integratedVoice && reviewStage?.projectId === access?.project_id ? reviewStage : null,
+    !integratedVoice || !busy || Boolean(activeQuestion) || conversationBusy || acknowledging,
+    upgraded,
+  );
+  const inGapActive = Boolean(integratedVoice && inGap.doubt && !activeQuestion);
+  const blockingBusy = busy && !integratedVoice;
+  const showDiscoverWorkspace = integratedVoice && (Boolean(activeQuestion) || inGapActive || Boolean(automaticProgress[snapshot?.workflow.next_action ?? ""]));
+  const showOverlayLoader = busy && !acknowledging && !inGapActive;
+
+  return <>
+    <div className="boutique-scene" aria-hidden="true"/>
+    <div className="app boutique-workspace" inert={blockingBusy} aria-busy={busy || acknowledging}>
     <a className="skip" href="#main">Skip to content</a>
     <main id="main" className="section stack" tabIndex={-1}>
       <div className="workspace-stage">
         <div className="workspace-guide" aria-hidden="true">
-          <img src={freelancerGuide} alt="" />
+          {(!upgraded || (!busy && !acknowledging)) && <img src={freelancerGuide} alt="" />}
         </div>
       <section className="workspace-box stack" aria-label="Project workspace">
         <header className="workspace-brand actions spread">
           <span className="brand"><span className="brand-mark"><Icon name="file" size={18}/></span>BriefReady</span>
+          {upgraded && speech.supported && <button className="quiet" type="button" onClick={() => setSpeechMuted(!muted)}
+            aria-pressed={muted}>{muted ? "Unmute audio" : "Mute audio"}</button>}
           {access && <button className="quiet" onClick={() => setShowAccess(!showAccess)} aria-expanded={showAccess} aria-controls="owner-panel">Owner access</button>}
+          <button className="quiet" type="button" onClick={logout}>Sign out</button>
         </header>
         {!access && <div className="page-heading"><h1>Tell us about your project.</h1><p>Describe your website or online store to start your project brief.</p></div>}
       {access && showAccess && <section id="owner-panel" className="card item-card stack compact">
@@ -334,29 +496,63 @@ function Workspace() {
         }} disabled={busy}>Start over</button></div>
       </section>}
       <Notice message={error} error/><Notice message={notice}/>
-      {!access && <Intake busy={busy} create={source => void create(source)} open={value => void open(value)}/>}
+      {!access && <Intake voiceFirst={conversationEnabled} busy={busy} create={(source, recognized) => void create(source, recognized)} open={value => void open(value)}/>}
       {access && !snapshot && !busy && <div className="actions"><button onClick={() => void open(access)}>Retry opening project</button><button onClick={closeProject}>Close project</button></div>}
       {snapshot && <>
-        <details className="request-summary">
+        {!showDiscoverWorkspace && <details className="request-summary">
           <summary><span><strong>Your original request</strong><span className="request-preview">{snapshot.project.raw_request}</span></span><span className="request-toggle"><span className="show-request">Show request</span><span className="hide-request">Hide request</span> <Icon name="chevron" size={16}/></span></summary>
           <p className="preserve divided">{snapshot.project.raw_request}</p>
-        </details>
+        </details>}
         {snapshot.workflow.notes.map(note => <Notice key={note} message={note}/>)}
         {snapshot.workflow.next_action === "extract" && !busy && <section className="card item-card stack compact">
           <h2>Prepare your brief</h2>
           <p id="prepare-ai-disclosure" className="muted small">Preparing questions sends your request to the configured AI provider.</p>
           <button className="primary" aria-describedby="prepare-ai-disclosure" onClick={() => { if (access) void run(() => extract(access, snapshot), "Preparing tailored questions…"); }}>Prepare follow-up questions <Icon name="arrow" size={16}/></button>
         </section>}
-        {snapshot.questions.some(item => item.state !== "open") && <details className="disclosure history">
+        {!busy && !activeQuestion && !integratedVoice && snapshot.questions.some(item => item.state !== "open") && <details className="disclosure history">
           <summary>Earlier answers <span className="muted">{snapshot.questions.filter(item => item.state !== "open").length}</span></summary>
           <div className="stack compact">{snapshot.questions.filter(item => item.state !== "open").map(item => <div className="card history-row" key={item.id}>
             <div><strong>{item.prompt}</strong><p className="preserve muted">{item.answer ?? "To be confirmed"}</p></div><Badge value={item.state === "deferred" ? "deferred" : "saved"}/>
           </div>)}</div>
         </details>}
-        {activeQuestion && <QuestionCard key={activeQuestion.id} item={activeQuestion} index={snapshot.questions.filter(item => item.phase === activeQuestion.phase && item.state !== "open").length}
-          total={snapshot.questions.filter(item => item.phase === activeQuestion.phase).length} busy={busy}
-          save={(value, key) => write(`/questions/${activeQuestion.id}/answers`, { fields: { raw_text: value }, headers: { "Idempotency-Key": key }, continueWorkflow: true })}
+        {activeQuestion?.pending_answer && <section className="card item-card stack compact">
+          <h2>{activeQuestion.prompt}</h2>
+          <p>Your answer is saved and still needs review.</p>
+          <p className="preserve">{activeQuestion.pending_answer.raw_text}</p>
+          <div className="actions">
+            <button className="primary" disabled={busy} onClick={() => {
+              const saved = activeQuestion.pending_answer!;
+              void write(`/questions/${activeQuestion.id}/answers`, {
+                fields: { raw_text: saved.raw_text, voice: saved.voice, conversation_doubt: saved.conversation_doubt },
+                headers: { "Idempotency-Key": saved.key }, continueWorkflow: true,
+              });
+            }}>Retry saved answer</button>
+            <button disabled={busy} onClick={() => void write(`/questions/${activeQuestion.id}/defer`, {
+              continueWorkflow: true,
+            })}>Skip this question</button>
+          </div>
+        </section>}
+        {!integratedVoice && activeQuestion && !activeQuestion.pending_answer && <QuestionCard key={activeQuestion.id} item={activeQuestion} index={questionGroup.filter(item => item.state !== "open").length}
+          total={questionGroup.length} busy={busy}
+          save={(value, key, recognized) => saveQuestion(activeQuestion.id, value, key, recognized)}
           defer={() => void write(`/questions/${activeQuestion.id}/defer`, { continueWorkflow: true })}/>}
+        {integratedVoice && access && !activeQuestion?.pending_answer && (activeQuestion || inGapActive || automaticProgress[snapshot.workflow.next_action]) &&
+          <Conversation key={`conversation-${access.project_id}`} access={access}
+            version={snapshot.workflow.project_version} question={activeQuestion}
+            inGapDoubt={inGapActive && inGap.doubt ? {
+              doubt: inGap.doubt, notifyStart: inGap.notifyStart, submit: inGap.submit, skip: inGap.skip,
+            } : null}
+            upgraded={upgraded} acknowledgeDoubt={acknowledgeDoubt}
+            onConversationBusyChange={setConversationBusy}
+            questionIndex={questionGroup.filter(item => item.state !== "open").length} questionTotal={questionGroup.length}
+            workflowBusy={busy} workflowMessage={busyText} saveAnswer={saveQuestion}
+            presentDoubtAnswer={(questionId, value, key, recognized, doubtId, sessionId, revision) =>
+              saveQuestion(questionId, value, key, recognized, { doubtId, sessionId, revision })}
+            deferAnswer={(questionId, revision) => write(`/questions/${questionId}/defer`, {
+              fields: revision === undefined ? {} : { expected_project_version: revision },
+              projectVersion: revision === undefined,
+              continueWorkflow: true,
+            })}/>}
         {snapshot.workflow.next_action === "plan_primary" && !activeQuestion && !busy && <section className="card item-card stack compact">
           <h2>Follow-up questions</h2><p className="muted">Continue with the next few decisions about your project.</p>
           <button className="primary" onClick={() => void write("/questions/plan", { continueWorkflow: true })}>Prepare questions <Icon name="arrow" size={16}/></button>
@@ -367,9 +563,14 @@ function Workspace() {
           onClick={() => void run(async () => { setSnapshot(await advanceWorkspace(access, snapshot)); })}>
           Continue preparing brief <Icon name="arrow" size={16}/>
         </button>}
-        {!snapshot.project.secondary_stopped && (activeQuestion?.phase === "secondary" || snapshot.workflow.next_action === "plan_secondary") &&
+        {(!snapshot.project.secondary_stopped || activeQuestion?.planning?.living_proposal_id) &&
+          (activeQuestion?.phase === "secondary" || snapshot.workflow.next_action === "plan_secondary") &&
           <button className="quiet" disabled={busy} onClick={() => void write("/secondary/stop", { continueWorkflow: true })}>Stop follow-up questions</button>}
         {snapshot.workflow.next_action === "review_requirements" && scopePanel(snapshot)}
+        {snapshot.workflow.next_action === "review_recommendations" && !!snapshot.workflow.recommendations?.length &&
+          <Recommendations key={snapshot.workflow.project_version} version={snapshot.workflow.project_version}
+            offers={snapshot.workflow.recommendations} busy={busy}
+            save={choices => void write("/recommendations", { fields: { choices }, continueWorkflow: true })}/>}
         {briefReady && <div className="actions spread workspace-ready">
           <h1>{brief?.validation_status === "validated" && !brief.incomplete ? "Your brief is ready." : "Your draft is ready."}</h1>
           <button type="button" className="primary" aria-controls="brief-result" aria-expanded={briefOpen} onClick={() => void openBrief()}>
@@ -383,9 +584,20 @@ function Workspace() {
         <Delivery brief={brief} busy={busy} pdf={preview?.versionId === brief.id ? preview.blob : null}
           exportBrief={exportBrief} previewPdf={() => void openBrief()} copy={copy}/>
         <details className="card disclosure result-review"><summary>Review and edit brief</summary>{reviewPanels(snapshot)}</details>
+        {access && brief.history_available && <>
+          <LivingBriefEditor key={`changes-${access.project_id}`} access={access} projectVersion={snapshot.workflow.project_version}
+            requirements={snapshot.requirements} refreshWorkspace={refreshLivingBrief} compact/>
+          <BriefHistory key={`history-${access.project_id}`} access={access} projectVersion={snapshot.workflow.project_version}/>
+        </>}
       </section>}
     </main>
-  </div>{busy && <div className="loading-overlay boutique-loading">
+  </div>{upgraded && acknowledging && <div className="loading-overlay boutique-loading doubt-acknowledgement-overlay" role="status">
+    <div className="loading-guide thinking-guide" aria-hidden="true">
+      <img src={freelancerGuide} alt="" />
+      <span className="thought-dots">!</span>
+    </div>
+    <strong className="card loading">We got your question.</strong>
+  </div>}{showOverlayLoader && <div className={`loading-overlay boutique-loading${upgraded && integratedVoice ? " conversational-loading" : ""}`}>
     <div className={thinking ? "loading-guide thinking-guide" : "loading-guide"} aria-hidden="true">
       {thinking ? <>
         <img src={freelancerGuide} alt="" />
@@ -393,10 +605,18 @@ function Workspace() {
       </> : <div className="walking-guide"><img src={freelancerWalk} alt="" /></div>}
     </div>
     <strong className="card loading" role="status">{busyText}</strong>
+    {!integratedVoice && access && reviewStage?.projectId === access.project_id &&
+      <ReviewDoubtCard key={`${reviewStage.projectId}:${reviewStage.version}`} access={access} version={reviewStage.version} upgraded={upgraded}/>}
   </div>}</>;
 }
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element is missing");
 const sharePath = /^\/share\/([^/]+)\/?$/.exec(location.pathname);
-createRoot(root).render(<StrictMode>{sharePath ? <ShareView id={sharePath[1]}/> : <Workspace/>}</StrictMode>);
+createRoot(root).render(<StrictMode>
+  <InviteGate shared={Boolean(sharePath)}>
+    {(account, logout, signInCount) => sharePath
+      ? <ShareView key={signInCount} id={sharePath[1]} logout={logout}/>
+      : <Workspace accountId={account.id} logout={logout}/>}
+  </InviteGate>
+</StrictMode>);

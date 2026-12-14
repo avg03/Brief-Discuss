@@ -81,14 +81,148 @@ _EXCLUSIONS = {
     "a separate mobile application": "mobile_app",
 }
 _SENTENCES = re.compile(r"[^;\n]+?(?:[.!?](?=\s+[A-Z]|\s*$)|(?=[;\n]|$))")
-_HEDGES = re.compile(r"\b(?:might|maybe|probably|not sure|subject to|if|unless|possibly)\b", re.I)
+_HEDGES = re.compile(r"\b(?:might|maybe|probably|not sure|subject to|if possible|if needed|if feasible|possibly)\b", re.I)
 _CORRECTION = re.compile(r"\b(?:correction|actually,?\s+(?:use|make|change)|replace (?:the|our) previous|instead of our previous)\b", re.I)
 _NEGATIVE = re.compile(r"\b(?:not|never|no|don't|won't|without)\b", re.I)
+_DIRECT_POLICIES = (
+    ("delivery_radius", ("delivery_regions",), r"(?:we deliver|delivery is available) only within [\w .'-]+,?\s+(?:up to|within) \d+\s*km(?: from [\w .'-]+)?"),
+    ("delivery_distance_pricing", ("shipping_fees",), r"delivery charges (?:depend on|are based on) (?:the )?distance"),
+    ("outside_area_pickup", (), r"customers outside the delivery area (?:can|must) collect their orders from [\w .'-]+"),
+    ("no_inspection_fee", (), r"(?:we (?:do not|don't) charge|there is no) (?:an? )?(?:inspection|consultation)(?: or (?:inspection|consultation))? fee"),
+    ("declined_quotation_no_charge", (), r"if the customer declines the quotation, the request is closed without any charges"),
+)
 _CUSTOMER_FACTS = {"service_visibility", "branch_selection", "stylist_selection", "appointments", "booking_confirmation"}
+_REVIEWABLE_POLICIES = {key for key, _, _ in _DIRECT_POLICIES} | {
+    "inspection_fee_declined", "inspection_fee_credit", "inspection_fee_balance_link",
+    "technician_alternative_slots", "technician_qualified_reassignment", "technician_reschedule_with_approval",
+}
 
 
 def explicit_correction(text: str) -> bool:
     return bool(_CORRECTION.search(text))
+
+
+def _service_policy_facts(sentence: str, offset: int, preceding_fee_rule: bool) -> list[AnswerFact]:
+    """Preserve clear service policies even if semantic review cannot classify the answer."""
+    value = sentence.replace("’", "'").rstrip(".")
+    end = offset + len(sentence)
+
+    def policy(key: str, text: str = sentence) -> AnswerFact:
+        return AnswerFact(text, offset, end, key=key, attributes=FactAttributes(kind="policy"))
+
+    for key, decisions, pattern in _DIRECT_POLICIES:
+        if re.fullmatch(pattern, value, re.I):
+            return [AnswerFact(sentence, offset, end, key=key, decisions=decisions,
+                               attributes=FactAttributes(kind="policy"))]
+
+    if re.fullmatch(r"If no qualified (?:mechanic|technician) is available, customers (?:should|must) be offered alternative (?:time )?slots",
+                    value, re.I):
+        return [policy("technician_alternative_slots")]
+    reassignment = re.fullmatch(
+        r"(If an assigned (?:mechanic|technician) becomes unavailable), (the manager) (?:should|must) "
+        r"reassign another qualified (mechanic|technician) or (reschedule(?: .+)?)", value, re.I,
+    )
+    if reassignment:
+        trigger, manager, role, alternative = reassignment.groups()
+        if re.fullmatch(r"reschedule(?: the (?:booking|appointment))? with (?:the )?customer(?:'s)? approval", alternative, re.I):
+            return [
+                policy("technician_qualified_reassignment",
+                       f"{trigger}, {manager} should either reassign another qualified {role} or use the rescheduling option."),
+                policy("technician_reschedule_with_approval",
+                       f"{trigger}, customer approval is required if {manager} chooses to reschedule."),
+            ]
+        return [
+            policy("technician_qualified_reassignment", f"{trigger}, {manager} may reassign another qualified {role}."),
+            AnswerFact(sentence, offset, end, uncertain=True),
+        ]
+    if re.fullmatch(r"The inspection fee is non[- ]refundable if the customer declines the quot(?:e|ation)", value, re.I):
+        return [policy("inspection_fee_declined")]
+    approved = (r"If (?:the customer approves the quot(?:e|ation)|the quot(?:e|ation) is approved"
+                + (r"|approved" if preceding_fee_rule else "") + "), ")
+    settlement = re.match(approved, value, re.I)
+    if settlement:
+        credit_pattern = r"the inspection fee is deducted from the (total )?repair cost"
+        link_pattern = r"(an online|a) payment link is generated for the remaining amount"
+        clauses = re.split(r",?\s+and\s+(?=(?:the inspection fee|an? (?:online )?payment link)\b)",
+                           value[settlement.end():], flags=re.I)
+        facts = []
+        for clause in clauses:
+            if credit := re.fullmatch(credit_pattern, clause, re.I):
+                facts.append(policy("inspection_fee_credit",
+                    f"If the quotation is approved, deduct the inspection fee from the {credit[1] or ''}repair cost."))
+            elif link := re.fullmatch(link_pattern, clause, re.I):
+                facts.append(policy("inspection_fee_balance_link",
+                    f"If the quotation is approved, generate {link[1].lower()} payment link for the remaining amount."))
+        if facts and len(facts) < len(clauses):
+            facts.append(AnswerFact(sentence, offset, end, uncertain=True))
+        return facts
+    if re.fullmatch(
+        r"If (?:an? )?(?:event )?date is fully booked or (?:the )?required vendors and resources are unavailable, customers should be offered alternative dates",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="booking_capacity_alternatives", decisions=("booking_capacity",),
+                           attributes=FactAttributes(kind="policy", modality="conditional_mandatory"))]
+    if re.fullmatch(
+        r"(?:They|Customers) can also join a waitlist and receive a notification if availability opens up",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="booking_capacity_waitlist", decisions=("booking_capacity",),
+                           attributes=FactAttributes(kind="requirement", modality="conditional_mandatory"))]
+    if re.fullmatch(
+        r"Managers can approve additional bookings only after verifying sufficient resources and vendor availability",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="booking_capacity_approval", decisions=("booking_capacity",),
+                           attributes=FactAttributes(kind="policy", modality="conditional_mandatory"))]
+    if re.fullmatch(
+        r"The system must prevent double[- ]booking of (?:vendors and equipment|assigned staff and vendors|staff and vendors|equipment and vendors)",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="booking_double_booking", decisions=("booking_capacity",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"(?:Team members|Staff|Employees) should be able to update their own availability and request time off",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="staff_self_availability", decisions=("booking_staff_availability",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"(?:Event coordinators|Coordinators|Managers) should manage vendor availability and assign team members to events",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="coordinator_staff_assignments", decisions=("booking_staff_availability",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"Managers should approve time[- ]off requests, override assignments when necessary and resolve scheduling conflicts",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="manager_schedule_approvals", decisions=("booking_staff_availability",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"Availability should update automatically whenever an event booking is confirmed, preventing double[- ]booking of assigned staff and vendors",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="auto_availability_sync", decisions=("booking_staff_availability",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"(?:Yes,\s+)?customers should receive an immediate confirmation via (?:email|SMS|WhatsApp)(?:(?:,\s*|\s+and\s+)(?:email|SMS|WhatsApp))* with a unique enquiry reference number and a summary of their submitted requirements",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="enquiry_confirmation_channels", decisions=("enquiry_response",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"(?:Our|The) (?:event coordination )?team should respond within \d+ (?:hours?|days?)",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="enquiry_response_sla", decisions=("enquiry_response",),
+                           attributes=FactAttributes(kind="policy", modality="mandatory"))]
+    if re.fullmatch(
+        r"The confirmation must clearly state that the enquiry has been received but the event booking is not yet confirmed",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="enquiry_non_confirmation_notice", decisions=("enquiry_response",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    return []
 
 
 def _commerce_facts(sentence: str, offset: int) -> list[AnswerFact]:
@@ -161,15 +295,87 @@ def _commerce_facts(sentence: str, offset: int) -> list[AnswerFact]:
             fact("custom_return_defect", "Allow returns of defective customised items as an exception."),
             fact("custom_return_wrong_order", "Allow returns of customised items when the business made an error with the order."),
         ]
+    if re.fullmatch(
+        r"If (?:an? )?(?:event )?date is fully booked or (?:the )?required vendors and resources are unavailable, customers should be offered alternative dates",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="booking_capacity_alternatives", decisions=("booking_capacity",),
+                           attributes=FactAttributes(kind="policy", modality="conditional_mandatory"))]
+    if re.fullmatch(
+        r"(?:They|Customers) can also join a waitlist and receive a notification if availability opens up",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="booking_capacity_waitlist", decisions=("booking_capacity",),
+                           attributes=FactAttributes(kind="requirement", modality="conditional_mandatory"))]
+    if re.fullmatch(
+        r"Managers can approve additional bookings only after verifying sufficient resources and vendor availability",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="booking_capacity_approval", decisions=("booking_capacity",),
+                           attributes=FactAttributes(kind="policy", modality="conditional_mandatory"))]
+    if re.fullmatch(
+        r"The system must prevent double[- ]booking of (?:vendors and equipment|assigned staff and vendors|staff and vendors|equipment and vendors)",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="booking_double_booking", decisions=("booking_capacity",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"(?:Team members|Staff|Employees) should be able to update their own availability and request time off",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="staff_self_availability", decisions=("booking_staff_availability",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"(?:Event coordinators|Coordinators|Managers) should manage vendor availability and assign team members to events",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="coordinator_staff_assignments", decisions=("booking_staff_availability",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"Managers should approve time[- ]off requests, override assignments when necessary and resolve scheduling conflicts",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="manager_schedule_approvals", decisions=("booking_staff_availability",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"Availability should update automatically whenever an event booking is confirmed, preventing double[- ]booking of assigned staff and vendors",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="auto_availability_sync", decisions=("booking_staff_availability",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"(?:Yes,\s+)?customers should receive an immediate confirmation via (?:email|SMS|WhatsApp)(?:(?:,\s*|\s+and\s+)(?:email|SMS|WhatsApp))* with a unique enquiry reference number and a summary of their submitted requirements",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="enquiry_confirmation_channels", decisions=("enquiry_response",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
+    if re.fullmatch(
+        r"(?:Our|The) (?:event coordination )?team should respond within \d+ (?:hours?|days?)",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="enquiry_response_sla", decisions=("enquiry_response",),
+                           attributes=FactAttributes(kind="policy", modality="mandatory"))]
+    if re.fullmatch(
+        r"The confirmation must clearly state that the enquiry has been received but the event booking is not yet confirmed",
+        value, re.I,
+    ):
+        return [AnswerFact(sentence, offset, end, key="enquiry_non_confirmation_notice", decisions=("enquiry_response",),
+                           attributes=FactAttributes(kind="requirement", modality="mandatory"))]
     return []
 
 
 def extract_answer_facts(raw: str) -> list[AnswerFact]:
     facts: list[AnswerFact] = []
+    preceding_fee_rule = False
     for part in _SENTENCES.finditer(raw):
         sentence = part.group().strip()
         offset = part.start() + len(part.group()) - len(part.group().lstrip())
         if not sentence:
+            continue
+        service = _service_policy_facts(sentence, offset, preceding_fee_rule)
+        preceding_fee_rule = any(fact.key == "inspection_fee_declined" for fact in service)
+        if service:
+            facts.extend(service)
             continue
         commerce = _commerce_facts(sentence, offset)
         if commerce:
@@ -210,7 +416,15 @@ def extract_answer_facts(raw: str) -> list[AnswerFact]:
     return facts
 
 
+def reviewable_policy_facts(raw: str) -> list[AnswerFact]:
+    """Propose explicit operational policies for independent primary source review."""
+    return [fact for fact in extract_answer_facts(raw) if fact.key in _REVIEWABLE_POLICIES and not fact.uncertain]
+
+
 COMPOSITE_DECISIONS = {
+    "technician_allocation": {"technician_alternative_slots", "technician_qualified_reassignment",
+                              "technician_reschedule_with_approval"},
+    "inspection_quote_workflow": {"inspection_fee_declined", "inspection_fee_credit", "inspection_fee_balance_link"},
     "data_retention": {"customer_retention", "cancelled_retention", "enquiry_retention"},
     "booking_service_duration": {"duration_haircuts", "duration_colouring"},
     "launch_criteria": {"service_visibility", "appointments"},

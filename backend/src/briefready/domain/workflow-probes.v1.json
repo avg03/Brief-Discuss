@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "links": [
+    {"workflow_id":"checkout","event":"submit_order","requires_workflow":"inventory","states":["reserved","allocated"]},
+    {"workflow_id":"delivery","event":"schedule_delivery","requires_workflow":"checkout","states":["submitted"]},
+    {"workflow_id":"subscription","event":"activate_plan","requires_workflow":"payment_refund","states":["paid"]},
+    {"workflow_id":"equipment_rental","event":"reserve_equipment","requires_workflow":"inventory","states":["reserved","allocated"]},
+    {"workflow_id":"production_management","event":"queue_job","requires_workflow":"checkout","states":["submitted"]}
+  ],
+  "joint_runtime": {
+    "checkout.stock_reserved": true,
+    "checkout.payment_accepted": true,
+    "inventory.stock_available": true,
+    "delivery.address_eligible": true,
+    "equipment_rental.reservation_overlaps": false
+  },
+  "workflows": {
+    "quotation": [
+      {"id":"approve_quote","state":"issued","event":"approve_quote"},
+      {"id":"timeout","state":"issued","event":"expire_quote"},
+      {"id":"modification_after_approval","state":"approved","event":"modify_quote"}
+    ],
+    "payment_refund": [
+      {"id":"refund_after_payment","state":"paid","event":"issue_refund"},
+      {"id":"payment_failure","state":"unpaid","event":"fail_payment"},
+      {"id":"partial_completion","state":"unpaid","event":"capture_partial"},
+      {"id":"payment_success","state":"unpaid","event":"capture_payment"}
+    ],
+    "appointment_booking": [
+      {"id":"concurrent_booking","state":"requested","event":"reserve_slot","runtime":{"appointment_booking.slot_available":false}},
+      {"id":"resource_unavailable","state":"requested","event":"decline_full_slot","runtime":{"appointment_booking.slot_available":false}},
+      {"id":"cancellation","state":"reserved","event":"cancel_booking","runtime":{"appointment_booking.slot_available":true}},
+      {"id":"unauthorized_action","state":"reserved","event":"complete_booking","actor":"customer","runtime":{"appointment_booking.slot_available":true}},
+      {"id":"booking_success","state":"requested","event":"reserve_slot","runtime":{"appointment_booking.slot_available":true}}
+    ],
+    "checkout": [
+      {"id":"submit_order","state":"review","event":"submit_order","runtime":{"checkout.stock_reserved":true,"checkout.payment_accepted":true}},
+      {"id":"timeout","state":"review","event":"expire_checkout"},
+      {"id":"payment_failure","state":"review","event":"submit_order","runtime":{"checkout.stock_reserved":true,"checkout.payment_accepted":false}},
+      {"id":"modification_after_approval","state":"submitted","event":"modify_order","runtime":{"checkout.stock_reserved":true,"checkout.payment_accepted":true}}
+    ],
+    "inventory": [
+      {"id":"stock_unavailable","state":"available","event":"reject_reservation","runtime":{"inventory.stock_available":false}},
+      {"id":"concurrent_request","state":"available","event":"reserve_stock","runtime":{"inventory.stock_available":false}},
+      {"id":"partial_completion","state":"reserved","event":"release_stock","runtime":{"inventory.stock_available":true}},
+      {"id":"unauthorized_action","state":"reserved","event":"allocate_stock","actor":"system","runtime":{"inventory.stock_available":true}},
+      {"id":"allocate_stock","state":"reserved","event":"allocate_stock","runtime":{"inventory.stock_available":true}}
+    ],
+    "delivery": [
+      {"id":"address_outside_area","state":"pending","event":"reject_address","runtime":{"delivery.address_eligible":false}},
+      {"id":"resource_unavailable","state":"scheduled","event":"report_carrier_unavailable","runtime":{"delivery.address_eligible":true}},
+      {"id":"partial_completion","state":"scheduled","event":"return_to_sender","runtime":{"delivery.address_eligible":true}},
+      {"id":"delivery_success","state":"scheduled","event":"confirm_delivery","runtime":{"delivery.address_eligible":true}}
+    ],
+    "subscription": [
+      {"id":"payment_activation","state":"pending","event":"activate_plan"},
+      {"id":"automatic_renewal","state":"active","event":"attempt_renewal"},
+      {"id":"manual_renewal","state":"active","event":"request_manual_renewal"},
+      {"id":"renewal_success","state":"renewal_pending","event":"record_renewal","runtime":{"subscription.charge_succeeded":true}},
+      {"id":"renewal_payment_failure","state":"renewal_pending","event":"record_failed_charge","runtime":{"subscription.charge_succeeded":false}},
+      {"id":"pause_plan","state":"active","event":"pause_plan"},
+      {"id":"resume_plan","state":"paused","event":"resume_plan"},
+      {"id":"cancellation","state":"active","event":"cancel_plan"}
+    ],
+    "equipment_rental": [
+      {"id":"reservation_success","state":"requested","event":"reserve_equipment","runtime":{"equipment_rental.reservation_overlaps":false}},
+      {"id":"reservation_overlap","state":"requested","event":"reserve_equipment","runtime":{"equipment_rental.reservation_overlaps":true}},
+      {"id":"overlap_declined","state":"requested","event":"decline_overlap","runtime":{"equipment_rental.reservation_overlaps":true}},
+      {"id":"cancellation","state":"reserved","event":"cancel_reservation","runtime":{"equipment_rental.reservation_overlaps":false}},
+      {"id":"return_on_time","state":"checked_out","event":"check_in_on_time","runtime":{"equipment_rental.reservation_overlaps":false,"equipment_rental.return_overdue":false}},
+      {"id":"late_return","state":"late_returned","event":"assess_late_fee","runtime":{"equipment_rental.reservation_overlaps":false,"equipment_rental.return_overdue":true}},
+      {"id":"late_return_without_fee","state":"late_returned","event":"close_without_late_fee","runtime":{"equipment_rental.reservation_overlaps":false,"equipment_rental.return_overdue":true}}
+    ],
+    "production_management": [
+      {"id":"prerequisites_ready","state":"queued","event":"start_job","runtime":{"production_management.materials_ready":true}},
+      {"id":"prerequisites_missing","state":"queued","event":"start_job","runtime":{"production_management.materials_ready":false}},
+      {"id":"cancellation","state":"queued","event":"cancel_job","runtime":{"production_management.materials_ready":false}},
+      {"id":"cancellation_after_start","state":"in_production","event":"cancel_job","runtime":{"production_management.materials_ready":true}},
+      {"id":"handoff_with_signoff","state":"completed","event":"request_signoff","runtime":{"production_management.materials_ready":true}},
+      {"id":"signed_handoff","state":"approved","event":"hand_off","runtime":{"production_management.materials_ready":true}},
+      {"id":"handoff_without_signoff","state":"completed","event":"hand_off_without_signoff","runtime":{"production_management.materials_ready":true}}
+    ]
+  }
+}

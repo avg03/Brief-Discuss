@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, select
 
 from briefready.brief_store import brief_validation_status, project_brief_context
 from briefready.db import Base, session_scope
-from briefready.errors import ModelUnavailableError
+from briefready.errors import AnswerInterpretationPending, ModelUnavailableError
 from briefready.extraction import ExtractedItem, ExtractionProposal, ExtractionResult, SupportReview, TextEvidence
 from briefready.models import AnswerRecord, BriefVersionRecord, EvidenceRecord, ProjectRecord, QuestionRecord
 from briefready.primary_nlu import DialogueDelta
@@ -96,6 +96,8 @@ class CompilerFixture:
 def test_raw_answer_survives_nlu_failure_and_compilation_is_explicit(monkeypatch, fail):
     monkeypatch.setenv("PRIMARY_ENGINE", "adaptive")
     monkeypatch.setenv("PRIMARY_QUESTION_CAP", "1")
+    monkeypatch.setenv("BRIEFREADY_SYMBOLIC_WORKFLOW_ENABLED", "false")
+    monkeypatch.setenv("BRIEFREADY_NOVEL_WORKFLOW_ENABLED", "false")
     db = create_engine("sqlite://")
     Base.metadata.create_all(db)
     saver = InMemorySaver()
@@ -116,14 +118,27 @@ def test_raw_answer_survives_nlu_failure_and_compilation_is_explicit(monkeypatch
         question_id, version = question.id, project.version
     service.ensure_workflow_started(owner.project_id)
     raw = "Students receive a 15% discount during January."
-    answered = service.submit_project_answer(owner.project_id, question_id, raw, "test", owner.owner_token,
-                                            expected_project_version=version)
-    resumed_service = ProjectService(db, build_workflow(saver))
+    with pytest.raises(AnswerInterpretationPending):
+        service.submit_project_answer(owner.project_id, question_id, raw, "test", owner.owner_token,
+                                      expected_project_version=version)
+    with session_scope(db) as session:
+        reserved = session.scalar(select(AnswerRecord).where(AnswerRecord.question_id == question_id))
+        assert reserved.raw_text == raw and reserved.idempotency_key == "test"
+        assert session.get(QuestionRecord, question_id).state == "open"
+        assert session.get(ProjectRecord, owner.project_id).version == version
+        assert session.scalar(select(EvidenceRecord).where(EvidenceRecord.answer_id == reserved.id)) is None
+        reserved_id = reserved.id
+    monkeypatch.setattr("briefready.primary_turn.interpret_primary", lambda *args, **kwargs:
+                        DialogueDelta(additional_facts=[{"text": raw, "evidence": raw}]))
+    resumed_service = ProjectService(db, build_workflow(InMemorySaver()))
+    answered = resumed_service.submit_project_answer(owner.project_id, question_id, raw, "test", owner.owner_token,
+                                                    expected_project_version=version)
+    assert answered.answer.id == reserved_id
     assert resumed_service.submit_project_answer(owner.project_id, question_id, raw, "test", owner.owner_token,
             expected_project_version=version).duplicate
     with session_scope(db) as session:
         assert session.get(AnswerRecord, answered.answer.id).raw_text == raw
-        assert session.get(ProjectRecord, owner.project_id).primary_dialogue["messages"][str(answered.answer.id)]["outcome"] == "failed"
+        assert session.get(ProjectRecord, owner.project_id).primary_dialogue["messages"][str(answered.answer.id)]["outcome"] == "accepted"
         status = workflow_status(session, owner.project_id)
         assert status.next_action == "compile_primary"
     status = advance_project_workflow(db, owner.project_id, status.project_version,
@@ -143,7 +158,7 @@ def test_raw_answer_survives_nlu_failure_and_compilation_is_explicit(monkeypatch
             evidence = session.scalar(select(EvidenceRecord).where(EvidenceRecord.answer_id == answered.answer.id))
             assert evidence.quote == raw and evidence.start_offset == 0
             assert any(item["text"] == raw for item in project_brief_context(session, owner.project_id).facts.values())
-            assert status.next_action in {"answer_secondary", "review_brief"}
+    assert status.next_action in {"answer_secondary", "review_brief", "review_recommendations"}
 
 
 def test_objective_summary_does_not_satisfy_material_witness_check():

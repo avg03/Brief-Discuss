@@ -83,7 +83,7 @@ def _response(session: Session, requirement: RequirementRecord, resolved_gaps: s
 
 
 @router.get("", response_model=list[RequirementResponse])
-def list_requirements(project_id: UUID, authorization: str | None = Header(default=None)) -> list[RequirementResponse]:
+def list_requirements(project_id: UUID, authorization: str | None = Header(default=None, alias="X-Project-Token")) -> list[RequirementResponse]:
     token = owner_token(authorization)
     try:
         with session_scope(engine()) as session:
@@ -106,7 +106,7 @@ def update_requirement(
     project_id: UUID,
     requirement_id: UUID,
     request: ReviseRequirementRequest,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> RequirementResponse:
     token = owner_token(authorization)
     try:

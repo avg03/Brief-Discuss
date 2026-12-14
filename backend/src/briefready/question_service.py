@@ -17,9 +17,9 @@ from briefready.decision_coverage import Coverage, catalog_coverage
 from briefready.project_context import ProjectContext, load_project_context
 from briefready.repository import ConflictError, NotFoundError, add_question
 from briefready.question_forms import text_form
-from briefready.primary_catalog import load_questions
-from briefready.primary_selection import PREFIX, rank_questions, simulation_ready
-from briefready.primary_state import defer_slots
+from briefready.primary_catalog import PrimaryQuestion, load_questions
+from briefready.primary_selection import PREFIX, business_context_profile, rank_questions, simulation_ready
+from briefready.primary_state import defer_slots, reconciled_slots
 from briefready.workflow_metrics import logger
 
 QuestionMode = Literal["initial", "details", "refine", "legacy"]
@@ -59,6 +59,59 @@ class PrimaryPlan(BaseModel):
     ranking_ms: float = 0.0
 
 
+def contextualize_primary_question(
+    selected: PrimaryQuestion,
+    decision: DecisionRule | None,
+    state: dict,
+    reconciled: dict,
+) -> tuple[str, str | None]:
+    """Adapt client-facing wording to business context and focus on missing parts of partial slots."""
+    base_prompt = selected.prompt or (decision.prompt if decision else "")
+    help_text = decision.form.help_text if decision else None
+    profile = business_context_profile(state)
+    singular = profile["offering_singular"]
+    plural = profile["offering_plural"]
+    mode = profile["mode"]
+
+    primary_target = selected.targets[0].slot
+    slot_data = reconciled.get(primary_target, {})
+    remaining = [item.strip().rstrip(".") for item in slot_data.get("remaining", []) if isinstance(item, str) and item.strip()]
+    if slot_data.get("status") == "partial" and remaining:
+        if primary_target == "payment_preferences":
+            return (
+                f"You have already outlined the payment schedule. Which payment methods (such as UPI, cards, or net banking) should customers use for {plural}?",
+                "Name only the payment options you want to support; skip if undecided.",
+            )
+        if primary_target == "service_enquiries":
+            return (
+                "You have already described what an enquiry should collect. Who on your team should receive these enquiries, and how should they be notified?",
+                help_text,
+            )
+        return (f"To complete this detail, please clarify: {'; '.join(remaining)}.", help_text)
+
+    if selected.id == "catalogue" and mode == "service":
+        return (
+            f"What {plural} will customers browse at launch, what options matter, and who will keep them up to date?",
+            "List the initial packages or services, any variations, and who updates them.",
+        )
+    if selected.id == "payments" and mode == "service":
+        return (
+            f"How and where should customers pay for {plural}, and which payment methods should be supported?",
+            help_text,
+        )
+    if selected.id == "booking_policies" and singular not in {"service", "product", "service or product"}:
+        return (
+            f"When can customers cancel or reschedule {singular} bookings, and what refund or fee rules apply?",
+            "Include notice periods, fee deductions, or rescheduling limits if applicable.",
+        )
+    if selected.id == "visitor_journey" and mode == "service":
+        return (
+            f"What should a visitor be able to do from exploring your {plural} to submitting or confirming a request?",
+            help_text,
+        )
+    return base_prompt, help_text
+
+
 def _dialogue_plan(data: ProjectContext) -> PrimaryPlan:
     project = data.project
     state = project.primary_dialogue
@@ -88,11 +141,13 @@ def _dialogue_plan(data: ProjectContext) -> PrimaryPlan:
     selected_rules = []
     if stop_reason is None and selected is not None:
         decision = next((rule for rule in rules.decisions if rule.id == selected.decision), None)
-        form = decision.form if decision and not selected.prompt else text_form(
-            help_text=decision.form.help_text if decision else None)
+        reconciled = reconciled_slots(state)
+        prompt, help_text = contextualize_primary_question(selected, decision, state, reconciled)
+        form = decision.form if decision and not selected.prompt and prompt == decision.prompt else text_form(
+            help_text=help_text)
         rule_id = PREFIX + selected.id
         next(row for row in candidates if row.rule_id == rule_id).selected = True
-        selected_rules.append(DecisionRule(id=rule_id, prompt=selected.prompt or decision.prompt,
+        selected_rules.append(DecisionRule(id=rule_id, prompt=prompt,
             owner="client", form=form, requires_all=[], requires_any=[], excludes_any=[], after_answered=[],
             groups=[selected.group]))
     return PrimaryPlan(catalog_version=load_questions().version, groups={}, project_version=project.version,
@@ -306,5 +361,9 @@ def defer_question(
         project.primary_dialogue = defer_slots(project.primary_dialogue, question.planning_metadata["targets"], str(question.id))
     project.version += 1
     session.flush()
+    if question.planning_metadata.get("workflow_doubt_id"):
+        from briefready.workflow_doubts import synchronize_workflow_doubts
+
+        synchronize_workflow_doubts(session, project_id)
     return question
 

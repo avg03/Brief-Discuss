@@ -4,6 +4,8 @@ BriefReady turns a website or e-commerce request into an evidence-backed project
 
 ## Deploy to Vercel and Render
 
+The landing page is public. Before opening the workspace, configure the backend invite credentials and signing secret using the [invite authentication deployment guide](INVITE_AUTH.md). Direct brief links also require a signed-in invitee.
+
 1. Inspect `git status --short --untracked-files=all`, then stage and commit the repo. Keep `.env` files, local exports, caches, and dependency folders out of Git. The sample env files, migrations, test fixtures, and lockfile belong in the repo. Push your commit to GitHub.
 2. Create the Vercel project with **Root Directory** set to `frontend`. Note its production URL. The included Vercel config builds Vite with npm and serves direct links to shared briefs. Use Node.js 24. [Vercel Vite setup](https://vercel.com/docs/frameworks/frontend/vite)
 3. On Render, create a Blueprint from the GitHub repo using the root `render.yaml`. Use a PostgreSQL database that Render can reach. For Supabase, use the **Session pooler** on port `5432` or a reachable direct connection. The runtime uses prepared statements and needs permission to apply Alembic migrations and create LangGraph checkpoint tables. The container applies the migrations before opening Render's `PORT`. [Render Blueprint reference](https://render.com/docs/blueprint-spec) · [Supabase connection types](https://supabase.com/docs/guides/database/connecting-to-postgres)
@@ -66,7 +68,57 @@ Requirements: Python 3.11 or newer and Node.js 24. The current local environment
 
 From the repository root, run `.\venv\Scripts\python.exe -m pytest backend/tests`. From `frontend`, run `npm test` and `npm run build`.
 
+Round 3 scope events, clarification doubts, and voice records require Alembic migrations through `0009_conversation_turns`. The optional working-memory cache uses `BRIEFREADY_WORKING_MEMORY_URL` on the backend. For local Python installs, install `./backend[working-memory]` to enable Redis connections. The Docker image includes that extra. Leave the URL blank to use PostgreSQL without a cache.
+
+To exercise live scope tests, set `BRIEFREADY_TEST_POSTGRES_URL` to an isolated PostgreSQL database migrated to head and `BRIEFREADY_TEST_REDIS_URL` to an isolated Redis instance, then run `pytest backend/tests/test_round3_scope.py`. The fixtures create test projects, submit answers, edit requirements, and exercise the cache. Use dedicated test services.
+
+The Round 3 symbolic compiler and scenario runner are opt-in for local evaluation. Install `./backend[workflow-compiler]`, then set `BRIEFREADY_SYMBOLIC_WORKFLOW_ENABLED=true` in an environment with the existing Azure configuration. The compiler uses the reasoning deployment for parsing and independent review. The owner simulation response includes `workflow_scenarios` with outcome traces, coverage limits, reuse counts, and prerequisite traces for eligible workflows. Eligible secondary questions can reference a saved trace through `scenario_trace_id`.
+
+When appointment booking and delivery are active, `workflow_scenarios.shared_resource` reports a same-slot staff-pool probe. It uses reviewed combined capacity and sharing rules and records evidence and traces when both request orders can be analyzed. The synthetic requests consume one assignment each. Conditional or unsupported pool policies leave the result uncertain.
+
+For the browser conversation panel, set `BRIEFREADY_CONVERSATION_ENABLED=true` and `AZURE_OPENAI_CONVERSATION_DEPLOYMENT` to the configured GPT-4.1 nano deployment on the backend. Set `VITE_CONVERSATION_ENABLED=true` when building or running the frontend. Owners can open **Ask about this project** during workflow processing. Submitted turns preserve the original and reviewed text, and possible requirements remain provisional until reviewed. **Use quote in answer** drafts a concrete quote for the current eligible text question. **Save answer** runs the regular submission and evidence checks. Formal spoken answers use the same evidence path as typed answers. The browser may send audio to its configured speech service.
+
+When a Freelancer question linked to a workflow doubt is ready, choose **Open freelancer question here** to answer it inside the conversation. Use **Read freelancer question aloud** if speech playback is available. The saved answer counts toward the project's existing clarification budget.
+
+To add volunteered requirements, open **Possible requirements to review**, select the client quotes to save, and choose an existing requirement for each correction. **Confirm selected requirements** saves the selection with evidence from the reviewed transcript. Uncertain suggestions stay provisional.
+
+On the next Freelancer review, confirmed conversation quotes that have no local capability match enter a bounded discovery check. The owner simulation response includes each checked quote's evidence IDs and discovery status. A quote stays in confirmed requirements when discovery finds no supported catalogue match.
+
+Conversation advice defaults off. For staging evaluation, set `BRIEFREADY_CONVERSATION_FOUNDRY_ENABLED=true` and configure `MICROSOFT_DECISIONS_ENDPOINT`, `MICROSOFT_DECISIONS_DEPLOYMENT`, and `MICROSOFT_DECISIONS_API_KEY` on the backend. It batches candidate quotes with related confirmed evidence and can ask the owner to clarify a quote before saving it. A timeout, unavailable provider, or invalid response falls back to normal conversation review. The separate capability classifier setting can remain off. [Microsoft Foundry Decision API](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision)
+
+Azure Speech is the default for project recognition and playback. Set `AZURE_SPEECH_REGION` and `AZURE_SPEECH_KEY` on the backend. Browser speech can take over if Azure fails before it begins recognizing or playing, and typed input remains available. Initial intake uses browser dictation until the project has owner access. The resource key stays on the backend, and the browser keeps the short-lived token in memory. Set `BRIEFREADY_MANAGED_SPEECH_ENABLED=false` on the backend and build with `VITE_MANAGED_SPEECH_ENABLED=false` to use browser speech throughout. [Azure Speech authentication](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-text-to-speech)
+
+### Living Brief proposal API
+
+Apply Alembic through `0011_living_brief_apply` and set `BRIEFREADY_LIVING_BRIEF_ENABLED=true` to test proposals. Authenticate with the project owner bearer token. The API documentation groups these routes under **living brief**.
+
+1. Send `POST /api/projects/{project_id}/change-proposals` with an `Idempotency-Key` header and a body containing `expected_project_version`, `raw_request`, and optional `changes`.
+2. Send `POST /api/projects/{project_id}/change-proposals/{proposal_id}/preview` with `expected_project_version` and `expected_proposal_version`. The preview shows previous and proposed values, evidence, affected workflows, and potential follow-up findings. Symbolic review uses the existing symbolic workflow flag and sends mapped proposed quotes to the configured compiler provider when available.
+3. Use `PATCH` on the proposal to supply typed changes or rebase it after a project edit. Existing targets require their requirement ID and current requirement version. Use the proposal's `/discard` endpoint to close it.
+4. Send `POST /api/projects/{project_id}/change-proposals/{proposal_id}/apply` with `confirm_apply: true`, both expected versions, and the latest `preview_token`. The receipt lists the applied revision, changed requirement IDs, and new follow-up question IDs. Repeating the same apply request returns the saved receipt. If the preview has no token, run the preview again.
+5. Answer or defer any **Change follow-up** questions in the workspace. A change can issue up to three questions. The current final PDF requires a newly reviewed and finalized brief after the scope change.
+
+For example, adding nationwide delivery to project revision 4 uses this create body.
+
+```json
+{
+  "expected_project_version": 4,
+  "raw_request": "Please add delivery across India.",
+  "changes": [
+    {"kind": "introduce_capability", "text": "Offer nationwide delivery across India."}
+  ]
+}
+```
+
+Open **Brief version history** in the owner workspace to read or download a saved version. The corresponding owner API routes are `GET /api/projects/{project_id}/brief/versions`, `/versions/{version}`, and `/versions/{version}/text` or `/pdf` under the same brief path. Use `before` and `limit` to page through the list. Versioned exports accept `mode=final` for a finalized snapshot with a verified audit. The existing `/brief/pdf?mode=final` route checks today's scope and approval. Earlier share links continue to display their original brief and its bound review status.
+
+With Living Brief enabled and a saved brief available, open **Change the project brief** in the owner workspace. Save your request, use **Find likely targets** or add a proposed change directly, and select a requirement when the change replaces or removes one. **Preview impact** shows prior and proposed wording, affected workflows, and possible follow-up questions. Confirm the current preview to apply it. If another session edits a target, refresh the project and review that target's current version before rebasing. Applied changes continue through the ordinary follow-up, brief approval, and version history screens.
+
+Enable `BRIEFREADY_NOVEL_WORKFLOW_ENABLED=true` alongside the symbolic flag to see provisional ideas under `novel_workflow_review` in the owner simulation response. Secondary questions continue to use evidence-backed findings. A traced question can include its durable `workflow_doubt_id` in planning metadata. `BRIEFREADY_WORKFLOW_RISK_WEIGHTS` accepts a JSON object containing weights for business impact, likelihood, dependencies, uncertainty, and inverse answer effort. The configured weights must sum to one.
+
 `benchmarks/requests.json` contains twenty fictional requests with hand-labeled phrases and missing decisions. Comparative model evaluation is pending. See `IMPLEMENTATION_PLAN.md` for the block sequence and `decisions.md` for recorded choices.
+
+Open **Freelancer review** in the owner workspace after analysis runs. The panel shows saved findings, exact client evidence, and the status of follow-up questions. With `BRIEFREADY_SYMBOLIC_WORKFLOW_ENABLED=true`, select a workflow and scenario to inspect recorded transitions, outcomes, and coverage. When scope changes, the panel labels older runs and older requirement evidence separately.
 
 ## Configuration and privacy
 

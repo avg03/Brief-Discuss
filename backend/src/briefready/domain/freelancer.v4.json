@@ -1,4 +1,9 @@
 {
+  "additional_aliases": {
+    "payments": ["online payment link", "online payment of the rental fee"],
+    "delivery": ["pickup and drop off", "pickup and drop-off"],
+    "inventory_tracking": ["track equipment inventory"]
+  },
   "version": 4,
   "nodes": [
     {
@@ -10,6 +15,8 @@
         "appointment slot",
         "appointment slots",
         "technician availability",
+        "qualified mechanic",
+        "scheduling conflicts",
         "assigned technician",
         "scheduled appointment",
         "service availability"
@@ -26,21 +33,41 @@
       "id": "inspection_pricing",
       "kind": "capability",
       "label": "Inspection-based pricing",
-      "description": "The customer books an inspection or approves a quotation before variable-price work starts.",
+      "description": "The service explicitly includes an inspection before the final price or work is approved.",
       "aliases": [
         "book an inspection",
         "inspection booking",
-        "fixed visiting charge",
-        "technician quotation",
-        "approve the quotation"
+        "inspection required",
+        "requires inspection",
+        "require inspection"
       ],
       "category": "scheduled_services",
       "positive_examples": [
-        "The customer books an inspection or approves a quotation before variable-price work starts."
+        "The customer books an inspection before repair work starts."
       ],
       "negative_examples": [
         "The company offers a service with no online appointment or inspection process."
       ]
+    },
+    {
+      "id": "quotation_approval",
+      "kind": "capability",
+      "label": "Quotation and approval",
+      "description": "Staff issue a quotation for client approval before work or payment.",
+      "aliases": ["staff quotation", "customer approval of the quotation", "quote approval", "quotation approval", "approve the quotation", "approves the quotation", "approve the quote", "technician quotation", "declines the quotation"],
+      "category": "scheduled_services",
+      "positive_examples": ["Staff send a quotation and the customer approves it before work starts."],
+      "negative_examples": ["Customers order fixed-price products without requesting a quote."]
+    },
+    {
+      "id": "inspection_fee",
+      "kind": "capability",
+      "label": "Inspection fees",
+      "description": "An explicit inspection fee applies to a service.",
+      "aliases": ["inspection fee", "inspection charge"],
+      "category": "scheduled_services",
+      "positive_examples": ["The customer pays a separate inspection fee."],
+      "negative_examples": ["We do not charge a fee for an inspection."]
     },
     {
       "id": "service_area_eligibility",
@@ -169,7 +196,7 @@
     {
       "id": "inspection_quote_workflow",
       "kind": "decision",
-      "capability": "inspection_pricing",
+      "capability": "inspection_fee",
       "label": "What should happen to the inspection fee if the customer declines the quote, and how should an approved quote become payable?",
       "question": "What should happen to the inspection fee if the customer declines the quote, and how should an approved quote become payable?",
       "owner": "client",
@@ -557,6 +584,113 @@
         "rework": 5
       },
       "critical": true
+    },
+    {
+      "id": "equipment_rental",
+      "kind": "capability",
+      "label": "Equipment rentals",
+      "category": "rental_lifecycle",
+      "description": "Customers reserve and return equipment for defined rental periods.",
+      "aliases": [
+        "equipment rentals",
+        "equipment rental",
+        "rent equipment",
+        "book rentals",
+        "rental bookings",
+        "rental extension",
+        "rental extensions",
+        "extend an active rental",
+        "extend their rentals",
+        "extend their rental",
+        "rental reservations",
+        "reserve rental equipment"
+      ],
+      "positive_examples": [
+        "Customers can book equipment rentals on the website"
+      ],
+      "negative_examples": [
+        "The website lists equipment for sale"
+      ]
+    },
+    {
+      "id": "rental_late_return",
+      "kind": "decision",
+      "capability": "equipment_rental",
+      "label": "Late rental returns",
+      "question": "Should customers pay a late fee when rental equipment is returned overdue?",
+      "owner": "client",
+      "category": "rental_lifecycle",
+      "severity": "high",
+      "scenario": "boundary",
+      "review_dimension": "lifecycle",
+      "description": "Late rental returns",
+      "resolution_values": [
+        "Yes",
+        "No"
+      ],
+      "resolution_criteria": "Should customers pay a late fee when rental equipment is returned overdue?",
+      "reason": "A late return affects the rental closeout and can delay the next reservation.",
+      "tasks": [
+        "Late rental returns"
+      ],
+      "scenario_details": [
+        "Should customers pay a late fee when rental equipment is returned overdue?"
+      ],
+      "impact": {
+        "implementation": 4,
+        "operational": 4,
+        "rework": 4
+      }
+    },
+    {
+      "id": "production_management",
+      "kind": "capability",
+      "label": "Production management",
+      "category": "production_lifecycle",
+      "description": "Staff track the production and handoff of customer jobs through the website.",
+      "aliases": [
+        "production management",
+        "production workflow",
+        "production tracking",
+        "track production jobs",
+        "track made-to-order jobs"
+      ],
+      "positive_examples": [
+        "Staff track production jobs and release finished orders through the website"
+      ],
+      "negative_examples": [
+        "The portfolio displays photos of previous work"
+      ]
+    },
+    {
+      "id": "production_handoff",
+      "kind": "decision",
+      "capability": "production_management",
+      "label": "Production handoff approval",
+      "question": "Does the client need to sign off before staff can hand over the finished work?",
+      "owner": "client",
+      "category": "production_lifecycle",
+      "severity": "high",
+      "scenario": "operational",
+      "review_dimension": "lifecycle",
+      "description": "Production handoff approval",
+      "resolution_values": [
+        "Yes",
+        "No"
+      ],
+      "resolution_criteria": "Does the client need to sign off before staff can hand over the finished work?",
+      "reason": "A required sign-off adds an approval step between completion and handoff.",
+      "tasks": [
+        "Production handoff approval"
+      ],
+      "scenario_details": [
+        "Does the client need to sign off before staff can hand over the finished work?"
+      ],
+      "impact": {
+        "implementation": 4,
+        "operational": 4,
+        "rework": 4
+      }
     }
   ],
   "edges": [
@@ -564,7 +698,7 @@
     ["scheduled_services", "technician_allocation"],
     ["scheduled_services", "appointment_capacity"],
     ["scheduled_services", "appointment_cancellation_policy"],
-    ["inspection_pricing", "inspection_quote_workflow"],
+    ["inspection_fee", "inspection_quote_workflow"],
     [
       "paid_subscription",
       "paid_plan_validity"
@@ -596,6 +730,14 @@
     [
       "capacity_reservation",
       "capacity_exhaustion"
+    ],
+    [
+      "equipment_rental",
+      "rental_late_return"
+    ],
+    [
+      "production_management",
+      "production_handoff"
     ]
   ],
   "checkout_aliases": [

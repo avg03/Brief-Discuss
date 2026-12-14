@@ -20,6 +20,24 @@ def feature(text: str) -> ConfirmedFeature:
                             evidence=[SimulationEvidence(id=uuid4(), quote=text)])
 
 
+def test_sweetcraft_quotation_cannot_activate_inspection_fees():
+    quotation = feature("Customized cakes require an enquiry, staff quotation and customer approval.")
+    quotation.capability_reviewed = True
+    quotation.capabilities.update({"contact_form", "inspection_pricing", "inspection_fee"})
+    result = simulate_v3([quotation], resolved_decisions=set(), primary_decisions=set())
+    assert "quotation_approval" in result.capabilities[quotation.requirement_id]
+    assert {"inspection_pricing", "inspection_fee"}.isdisjoint(result.capabilities[quotation.requirement_id])
+    assert not any(finding.decision_id == "inspection_quote_workflow" for finding in result.findings)
+
+    charged = feature("Customers pay an inspection fee before the quotation.")
+    waived = feature("We don't charge an inspection or consultation fee.")
+    assert "inspection_fee" in simulate_v3(
+        [charged], resolved_decisions=set(), primary_decisions=set()).capabilities[charged.requirement_id]
+    result = simulate_v3([quotation, charged, waived], resolved_decisions=set(), primary_decisions=set())
+    assert "inspection_fee" in result.excluded_capabilities
+    assert not any(finding.decision_id == "inspection_quote_workflow" for finding in result.findings)
+
+
 def test_recognition_preserves_exclusions_and_rejects_uncertain_mapping():
     portfolio = feature("Publish a collection of our completed campaigns. No online payments.")
     booking = feature("Patients can reserve an available time slot.")
@@ -128,6 +146,32 @@ def test_cash_on_delivery_does_not_imply_shipping_scope():
     assert "delivery_regions" not in {finding.decision_id for finding in result.findings}
 
 
+def test_unmapped_conversation_discovery_is_bounded_and_preserves_offline_status():
+    unmatched = [feature(f"Show coded badge {number} on the welcome screen.").model_copy(update={"conversation_reviewed": True})
+                 for number in range(9)]
+    local = feature("Customers must be able to book an appointment.").model_copy(update={"conversation_reviewed": True})
+    negative = feature("No online payments.").model_copy(update={"conversation_reviewed": True})
+    private = feature("Confidential profile detail.").model_copy(update={"conversation_reviewed": True, "private_profile": True})
+
+    class Offline:
+        def generate(self, prompt, schema, **_kwargs):
+            assert schema is CapabilityProposals
+            assert "Confidential profile detail" not in prompt and local.text not in prompt and negative.text not in prompt
+            raise ModelUnavailableError("fixture outage")
+
+    result = simulate_v3([*unmatched, local, negative, private], resolved_decisions=set(), primary_decisions=set(), provider=Offline())
+    outcomes = result.capability_discovery
+    assert result.diagnostics["conversation_discovery_inputs"] == 8
+    assert result.diagnostics["conversation_discovery_provider_unavailable"] == 8
+    assert result.diagnostics["conversation_discovery_deferred"] == 1
+    assert outcomes[local.requirement_id].status == "mapped"
+    assert outcomes[negative.requirement_id].status == "excluded"
+    assert private.requirement_id not in outcomes
+    assert all(not result.capabilities[item.requirement_id] and outcomes[item.requirement_id].evidence_ids == [item.evidence[0].id]
+               for item in unmatched)
+    assert result.discovery_status == "degraded"
+
+
 def test_budget_retains_unasked_decisions_in_review_and_brief():
     from briefready.brief_store import current_brief_contents
 
@@ -165,6 +209,7 @@ def test_owner_simulation_api_persists_v3_once_without_promoting_findings(monkey
 
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
+    monkeypatch.setenv("BRIEFREADY_SYMBOLIC_WORKFLOW_ENABLED", "false")
     monkeypatch.setattr("briefready.api.simulation.engine", lambda: engine)
     monkeypatch.setattr("briefready.model_provider.model_provider_from_env", lambda: None)
     token = issue_owner_token()

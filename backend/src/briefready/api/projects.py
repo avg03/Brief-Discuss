@@ -1,18 +1,22 @@
 """Owner-authenticated project endpoints."""
 
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
-from briefready.workflow_metrics import measure_stage
+from briefready.workflow_metrics import logger, measure_stage
 
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from psycopg import Error as PsycopgError
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from briefready.api.common import engine, hidden_access_error, owner_token
+from briefready.api.auth import Account, require_account
 from briefready.checkpoint import postgres_workflow
+from briefready.contracts import ConversationDoubtProof, SpokenAnswer
 from briefready.db import session_scope
+from briefready.errors import AnswerInterpretationPending, ModelUnavailableError
 from briefready.models import QuestionRecord, SourceRecord
 from briefready.api.questions import QuestionResponse, _response as question_response
 from briefready.repository import ConflictError, NotFoundError
@@ -26,6 +30,7 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 class CreateProjectRequest(BaseModel):
     raw_request: str = Field(min_length=1, max_length=30000)
+    recognized_text: str | None = Field(default=None, min_length=1, max_length=30000, pattern=r"\S")
 
 
 class CreateProjectResponse(BaseModel):
@@ -59,6 +64,8 @@ class ProjectStatusResponse(BaseModel):
 class SubmitAnswerRequest(BaseModel):
     raw_text: str = Field(min_length=1, max_length=30000)
     expected_project_version: int = Field(ge=1)
+    voice: SpokenAnswer | None = None
+    conversation_doubt: ConversationDoubtProof | None = None
 
 
 class SubmitAnswerResponse(BaseModel):
@@ -74,9 +81,11 @@ class AdvanceWorkflowRequest(BaseModel):
 
 
 @router.post("", response_model=CreateProjectResponse, status_code=status.HTTP_201_CREATED)
-def create_project(request: CreateProjectRequest) -> CreateProjectResponse:
+def create_project(request: CreateProjectRequest, account: Annotated[Account, Depends(require_account)]) -> CreateProjectResponse:
     try:
-        created = ProjectService(engine()).create_user_project(request.raw_request)
+        created = ProjectService(engine()).create_user_project(
+            request.raw_request, recognized_text=request.recognized_text, owner_account_id=account.id,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except SQLAlchemyError as exc:
@@ -90,7 +99,7 @@ def create_project(request: CreateProjectRequest) -> CreateProjectResponse:
 
 
 @router.get("/{project_id}", response_model=ProjectResponse)
-def read_project(project_id: UUID, authorization: str | None = Header(default=None)) -> ProjectResponse:
+def read_project(project_id: UUID, authorization: str | None = Header(default=None, alias="X-Project-Token")) -> ProjectResponse:
     token = owner_token(authorization)
     try:
         with session_scope(engine()) as session:
@@ -121,7 +130,7 @@ def read_project(project_id: UUID, authorization: str | None = Header(default=No
 
 
 @router.get("/{project_id}/status", response_model=ProjectStatusResponse)
-def read_project_status(project_id: UUID, authorization: str | None = Header(default=None)) -> ProjectStatusResponse:
+def read_project_status(project_id: UUID, authorization: str | None = Header(default=None, alias="X-Project-Token")) -> ProjectStatusResponse:
     token = owner_token(authorization)
     try:
         with session_scope(engine()) as session:
@@ -141,7 +150,7 @@ def read_project_status(project_id: UUID, authorization: str | None = Header(def
 
 
 @router.get("/{project_id}/workflow", response_model=WorkflowStatus)
-def read_workflow_status(project_id: UUID, authorization: str | None = Header(default=None)) -> WorkflowStatus:
+def read_workflow_status(project_id: UUID, authorization: str | None = Header(default=None, alias="X-Project-Token")) -> WorkflowStatus:
     token = owner_token(authorization)
     try:
         db = engine()
@@ -163,7 +172,7 @@ def read_workflow_status(project_id: UUID, authorization: str | None = Header(de
 
 @router.post("/{project_id}/workflow/advance", response_model=WorkflowStatus)
 def advance_workflow(
-    project_id: UUID, request: AdvanceWorkflowRequest, authorization: str | None = Header(default=None),
+    project_id: UUID, request: AdvanceWorkflowRequest, authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> WorkflowStatus:
     token = owner_token(authorization)
     try:
@@ -183,6 +192,8 @@ def advance_workflow(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ModelUnavailableError as exc:
+        raise HTTPException(status_code=503, detail={"code": exc.failure.code, "message": exc.failure.message}) from exc
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="Project database is unavailable") from exc
     except PsycopgError as exc:
@@ -195,22 +206,29 @@ def answer_question(
     project_id: UUID,
     question_id: UUID,
     request: SubmitAnswerRequest,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, alias="X-Project-Token"),
     idempotency_key: str = Header(alias="Idempotency-Key"),
 ) -> SubmitAnswerResponse:
     token = owner_token(authorization)
     try:
         with session_scope(engine()) as session:
             require_project_owner(session, project_id, token)
-        with measure_stage("answer_reconciliation", project_id), postgres_workflow() as graph:
-            result = ProjectService(engine(), graph).submit_project_answer(
+        with measure_stage("answer_reconciliation", project_id):
+            result = ProjectService(engine()).submit_project_answer(
                 project_id,
                 question_id,
                 request.raw_text,
                 idempotency_key,
                 token,
                 expected_project_version=request.expected_project_version,
+                voice=request.voice,
+                conversation_doubt=request.conversation_doubt,
             )
+        try:
+            with postgres_workflow() as graph:
+                ProjectService(engine(), graph).ensure_workflow_started(project_id)
+        except PsycopgError:
+            logger.info("answer_checkpoint_pending project_id=%s question_id=%s", project_id, question_id)
         with session_scope(engine()) as session:
             question = session.get(QuestionRecord, question_id)
             if question and "adaptive_question" in question.planning_metadata:
@@ -221,6 +239,11 @@ def answer_question(
                     next_question=question_response(session, upcoming) if upcoming else None)
     except ProjectAccessDenied as exc:
         raise hidden_access_error() from exc
+    except AnswerInterpretationPending as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "answer_interpretation_pending",
+            "message": "Your answer is saved. We couldn't finish interpreting it. You can retry or skip this question.",
+        }) from exc
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ConflictError as exc:

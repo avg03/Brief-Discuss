@@ -20,6 +20,9 @@ from briefready.models import (
     SourceRecord,
 )
 from briefready.question_forms import QuestionFormSchema, validate_answer
+from briefready.scope_events import record_scope_change
+from briefready.contracts import ConversationDoubtProof, SpokenAnswer
+from briefready.workflow_doubts import validate_conversation_doubt_answer
 
 
 class NotFoundError(Exception):
@@ -56,8 +59,9 @@ def _ordering_conflict(session: Session, project_id: UUID, topic: str, answer: s
     )
 
 
-def create_project(session: Session, owner_token_hash: str) -> ProjectRecord:
-    project = ProjectRecord(status="draft", version=1, owner_token_hash=owner_token_hash)
+def create_project(session: Session, owner_token_hash: str, *, owner_account_id: UUID | None = None) -> ProjectRecord:
+    project = ProjectRecord(status="draft", version=1, owner_token_hash=owner_token_hash,
+                            owner_account_id=owner_account_id)
     session.add(project)
     session.flush()
     return project
@@ -70,11 +74,13 @@ def get_project(session: Session, project_id: UUID) -> ProjectRecord:
     return project
 
 
-def add_source(session: Session, project_id: UUID, raw_text: str, *, kind: str = "original") -> SourceRecord:
+def add_source(session: Session, project_id: UUID, raw_text: str, *, kind: str = "original",
+               source_id: UUID | None = None, recognized_text: str | None = None) -> SourceRecord:
     if not raw_text.strip():
         raise ValueError("Source text cannot be empty")
     get_project(session, project_id)
-    source = SourceRecord(project_id=project_id, raw_text=raw_text, kind=kind)
+    source = SourceRecord(id=source_id, project_id=project_id, raw_text=raw_text, kind=kind,
+                          recognized_text=recognized_text)
     session.add(source)
     session.flush()
     return source
@@ -90,13 +96,18 @@ def add_question(
     phase: str = "primary",
     rule_id: str | None = None,
     form: QuestionFormSchema | None = None,
+    existing_decision: DecisionRecord | None = None,
 ) -> QuestionRecord:
     get_project(session, project_id)
     if not topic.strip() or not prompt.strip():
         raise ValueError("Topic and prompt cannot be empty")
-    decision = DecisionRecord(project_id=project_id, topic=topic, owner=owner, state="open", version=1, rule_id=rule_id)
-    session.add(decision)
-    session.flush()
+    decision = existing_decision
+    if decision is None:
+        decision = DecisionRecord(project_id=project_id, topic=topic, owner=owner, state="open", version=1, rule_id=rule_id)
+        session.add(decision)
+        session.flush()
+    elif decision.project_id != project_id or decision.rule_id != rule_id or decision.state != "open":
+        raise ConflictError("Cannot issue a question for this decision")
     question = QuestionRecord(
         project_id=project_id,
         decision_id=decision.id,
@@ -120,6 +131,8 @@ def submit_answer(
     expected_project_version: int,
     reviewed_facts: list[AnswerFact] | None = None,
     reserve_only: bool = False,
+    voice: SpokenAnswer | None = None,
+    conversation_doubt: ConversationDoubtProof | None = None,
 ) -> SubmittedAnswer:
     """Persist an answer once; a committed retry returns the original row."""
     if not raw_text.strip() or not idempotency_key.strip():
@@ -137,8 +150,14 @@ def submit_answer(
             AnswerRecord.idempotency_key == idempotency_key,
         )
     )
+    voice_fields = voice.model_dump(mode="json") if voice else {}
+    if conversation_doubt:
+        if voice and voice.session_id != conversation_doubt.session_id:
+            raise ValueError("Speech and conversation must refer to the same session")
+        voice_fields["conversation_doubt"] = conversation_doubt.model_dump(mode="json")
     if existing is not None:
-        if existing.question_id != question_id or existing.raw_text != raw_text:
+        previous_voice = {key: value for key, value in (existing.voice_metadata or {}).items() if key != "revision"}
+        if existing.question_id != question_id or existing.raw_text != raw_text or previous_voice != voice_fields:
             raise ConflictError("Idempotency key was used for a different answer")
         pending = session.get(QuestionRecord, question_id)
         if reserve_only or pending is None or pending.state != "open":
@@ -156,6 +175,8 @@ def submit_answer(
         raise NotFoundError("Question not found in project")
     if question.state != "open":
         raise ConflictError("Question has already been resolved")
+    if conversation_doubt:
+        validate_conversation_doubt_answer(session, project, question, conversation_doubt)
     form = QuestionFormSchema.model_validate(question.form_schema)
     validate_answer(form, raw_text)
     previous = session.scalar(select(AnswerRecord).where(AnswerRecord.question_id == question_id))
@@ -175,29 +196,47 @@ def submit_answer(
         question_id=question_id,
         raw_text=raw_text,
         idempotency_key=idempotency_key,
+        voice_metadata={**voice_fields, "revision": expected_project_version} if voice_fields else None,
     )
     session.add(answer)
     session.flush()
     if reserve_only:
         return SubmittedAnswer(answer, duplicate=False)
     conflict = _ordering_conflict(session, project_id, decision.topic, raw_text)
-    uncertain = _uncertain_answer(raw_text) or conflict
+    explicit_defer = _uncertain_answer(raw_text)
+    uncertain = explicit_defer or conflict
     facts = (reviewed_facts if reviewed_facts is not None else extract_answer_facts(raw_text)) \
         if form.kind == "long_text" and not conflict and (not uncertain or reviewed_facts is not None) else []
     explicit_coverage = (question.planning_metadata or {}).get("require_explicit_coverage", False)
     atomic = bool(facts) and (explicit_coverage or len(facts) > 1
                              or any(fact.key or fact.uncertain or fact.decisions or fact.literal_only for fact in facts))
-    if atomic:
-        uncertain = not reconcile_answer(session, answer, facts, decision, require_explicit=explicit_coverage)
+    reconciliation = reconcile_answer(session, answer, facts, decision, require_explicit=explicit_coverage) if atomic else None
+    if reconciliation is not None:
+        uncertain = not reconciliation.answered
+    has_confirmed = bool(reconciliation and any(row.status == "confirmed" for row in reconciliation.requirements))
+    has_unclear = bool(reconciliation and any(row.status == "unclear" for row in reconciliation.requirements))
+    resolution_status = (
+        "explicitly_deferred" if explicit_defer and not has_confirmed else
+        "partial" if has_confirmed and (uncertain or has_unclear) else
+        "answered" if not uncertain else
+        "unclear"
+    )
+    question.planning_metadata = {**(question.planning_metadata or {}), "resolution_status": resolution_status}
     question.state = "deferred" if uncertain else "answered"
     decision.state = "deferred" if uncertain else "answered"
     decision.answer = raw_text
     decision.version += 1
-    if atomic:
-        project.version += 1
+    if reconciliation is not None:
         reviewed_ids = {proof.decision_id for fact in facts for proof in fact.attributes.reviewed_aspects}
-        refresh_recorded_decisions(session, project_id, reviewed_ids)
+        reviewed_ids.update(refresh_recorded_decisions(session, project_id, reviewed_ids))
+        record_scope_change(session, project, "formal_answer", reconciliation.requirements,
+                            decisions=reconciliation.decisions | reviewed_ids,
+                            previous_keys=reconciliation.previous_keys, origin_ids=[answer.id])
         session.flush()
+        if question.phase == "secondary":
+            from briefready.incremental_quality import run_incremental_quality
+
+            run_incremental_quality(session, project_id, checkpoint="after_secondary_answer")
         return SubmittedAnswer(answer, duplicate=False)
     requirement = RequirementRecord(
         project_id=project_id,
@@ -222,7 +261,7 @@ def submit_answer(
         end_offset=len(raw_text),
         quote=raw_text,
     ))
-    project.version += 1
+    record_scope_change(session, project, "formal_answer", [requirement], origin_ids=[answer.id])
     session.flush()
     return SubmittedAnswer(answer, duplicate=False)
 

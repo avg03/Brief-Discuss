@@ -29,7 +29,8 @@ from briefready.decision_coverage import Coverage, catalog_coverage
 from briefready.dependency_graph import normalized_question
 from briefready.secondary_store import outstanding_secondary
 from briefready.prompt_data import data_json
-from briefready.simulation_store import current_findings
+from briefready.simulation_store import current_findings, current_simulation
+from briefready.config import intelligence_upgrade_enabled
 from briefready.planner import load_domain_rules
 from briefready.primary_catalog import load_questions, PRIMARY_DECISION_PREFIX
 from briefready.project_context import ProjectContext, load_project_context
@@ -61,7 +62,14 @@ def project_brief_context(session: Session, project_id: UUID, *, projection: Pro
     data = projection or load_project_context(session, project_id)
     project = data.project
     coverage = coverage or catalog_coverage(session, project_id, projection=data)
-    conversation = [{"id": str(row.id), "text": row.raw_text, "type": "source"} for row in data.sources]
+    from briefready.review_doubt import review_doubt_marks
+
+    prompts = {mark.get("answer_id"): mark["prompt"] for mark in review_doubt_marks(project.primary_dialogue or {})
+               if mark.get("prompt")}
+    conversation = [{
+        "id": str(row.id), "text": row.raw_text, "type": "source",
+        **({"question": prompts[str(row.id)]} if str(row.id) in prompts else {}),
+    } for row in data.sources]
     conversation.extend({"id": str(row.id), "text": row.raw_text, "type": "answer"} for row in data.answers)
     rows = sorted(data.requirements, key=lambda row: row.id)
     by_id = {row.id: row for row in rows}
@@ -111,8 +119,11 @@ def project_brief_context(session: Session, project_id: UUID, *, projection: Pro
     project_type = unique_value([key for key, fact in facts.items()
                                  if fact["metadata"].get("fact_key") in {"project_type", "business_type"}
                                  and fact["metadata"].get("value")])
-    title = project_name or (f"{business_name} Website" if business_name else
-                             f"{project_type} Website" if project_type else "Website Project")
+    type_title = "Website Project"
+    if project_type:
+        type_title = (project_type[0].upper() + project_type[1:] if re.search(r"\bweb\s?site\b", project_type, re.I)
+                      else f"{project_type} Website")
+    title = project_name or (f"{business_name} Website" if business_name else type_title)
     pending = material_decisions(session, project, facts, coverage, decisions, findings, projection=data)
     unconfirmed = tuple({"id": str(row.id), "text": row.text, "version": row.version, "status": row.status,
                          **({"review_pending": True} if (row.decision_coverage or {}).get("review_pending") else {}),
@@ -125,35 +136,81 @@ def project_brief_context(session: Session, project_id: UUID, *, projection: Pro
                                findings, title, unconfirmed, capabilities)
 
 
+def bound_audits(session: Session, project_id: UUID, brief_ids: list[UUID]) -> dict[str, QualityRunRecord]:
+    if not brief_ids:
+        return {}
+    reports = session.scalars(select(QualityRunRecord).where(
+        QualityRunRecord.project_id == project_id,
+        QualityRunRecord.result_json["reliability"]["brief_id"].as_string().in_(list(map(str, brief_ids))),
+    ).order_by(QualityRunRecord.project_version.desc()))
+    bound: dict[str, QualityRunRecord] = {}
+    for report in reports:
+        bound.setdefault(report.result_json["reliability"]["brief_id"], report)
+    return bound
+
+
 def bound_audit(session: Session, brief: BriefVersionRecord) -> QualityRunRecord | None:
-    reports = session.scalars(select(QualityRunRecord).where(QualityRunRecord.project_id == brief.project_id)
-                              .order_by(QualityRunRecord.project_version.desc()))
-    return next((report for report in reports
-                 if report.result_json.get("reliability", {}).get("brief_id") == str(brief.id)), None)
+    return bound_audits(session, brief.project_id, [brief.id]).get(str(brief.id))
+
+
+def snapshot_audit_status(brief: BriefVersionRecord, report: QualityRunRecord | None) -> str:
+    """Check the immutable snapshot's audit independently of today's project scope."""
+    if report is None:
+        return "unverified"
+    reliability = report.result_json.get("reliability", {})
+    if not isinstance(reliability, dict):
+        return "mismatch"
+    digest = sha256(brief.content_markdown.encode()).hexdigest()
+    if (report.project_id != brief.project_id or reliability.get("brief_id") != str(brief.id)
+            or reliability.get("brief_version", brief.version) != brief.version
+            or reliability.get("content_digest") != digest
+            or reliability.get("source_revision") != brief.source_project_version
+            or reliability.get("validation_config") not in SUPPORTED_VALIDATION_CONFIGS
+            or not isinstance(reliability.get("context_fingerprint"), str)
+            or not reliability["context_fingerprint"]
+            or (reliability.get("validated") is True and reliability.get("verified_content_digest") != digest)):
+        return "mismatch"
+    return "validated" if reliability.get("validated") is True and report.result_json.get("document_audit_status") == "passed" else "unverified"
 
 
 def brief_validation_status(session: Session, brief: BriefVersionRecord, *, projection: ProjectContext | None = None,
                             coverage: Coverage | None = None, report: QualityRunRecord | None = None) -> str:
+    project = projection.project if projection else session.get(ProjectRecord, brief.project_id)
+    if project is None or (project.living_revision is not None and brief.source_project_version < project.living_revision):
+        return "stale"
     report = report or bound_audit(session, brief)
     if report is None:
         return "generated_draft" if brief.origin == "generated" else "unvalidated_draft"
-    reliability = report.result_json["reliability"]
-    project = session.get(ProjectRecord, brief.project_id)
-    if project is None:
-        return "stale"
-    if (reliability["content_digest"] != sha256(brief.content_markdown.encode()).hexdigest()
-        or reliability["source_revision"] != brief.source_project_version):
-        return "stale"
-    if (reliability.get("validation_config") not in SUPPORTED_VALIDATION_CONFIGS or
-            reliability.get("validated") and reliability.get("verified_content_digest") != reliability["content_digest"]):
+    status = snapshot_audit_status(brief, report)
+    if status == "mismatch":
         return "stale"
     try:
-        current = project_brief_context(session, brief.project_id, projection=projection, coverage=coverage).fingerprint
+        context = project_brief_context(session, brief.project_id, projection=projection, coverage=coverage)
     except ConflictError:
         return "stale"
-    if current != reliability["context_fingerprint"]:
+    if context.fingerprint != report.result_json["reliability"].get("context_fingerprint"):
         return "stale"
-    return "validated" if reliability["validated"] and report.result_json["document_audit_status"] == "passed" else "unvalidated_draft"
+    if status == "validated" and publication_blockers(session, brief.project_id, context, projection=projection):
+        return "unvalidated_draft"
+    return "validated" if status == "validated" else "unvalidated_draft"
+
+
+def publication_blockers(session: Session, project_id: UUID, context: ProjectBriefContext, *,
+                         projection: ProjectContext | None = None) -> list[str]:
+    if not intelligence_upgrade_enabled():
+        return []
+    rules = {item.id for item in load_domain_rules().decisions if item.critical}
+    rules.update(item["decision_id"] for item in context.findings if item["critical"] and not item["blocked_by"]
+                 and item["owner"] in {"client", "joint"})
+    unresolved_findings = any(item["decision_id"] in rules and item["decision_id"] not in context.resolved
+                              and item["critical"] and not item["blocked_by"] for item in context.findings)
+    issues = ["A critical project decision is still unresolved."] if context.pending.keys() & rules or unresolved_findings else []
+    result = current_simulation(session, project_id, projection=projection)
+    if result and result.workflow_consistency and result.workflow_consistency.status == "unsat":
+        issues.append("Some current project policies contradict each other.")
+    if any(item.get("review_pending") for item in context.unconfirmed):
+        issues.append("Some client evidence still needs review.")
+    return issues
 
 
 def carry_audit(session: Session, previous: BriefVersionRecord, snapshot: BriefVersionRecord, version: int) -> None:
@@ -161,8 +218,9 @@ def carry_audit(session: Session, previous: BriefVersionRecord, snapshot: BriefV
     if report is None:
         return
     payload = dict(report.result_json)
-    payload["reliability"] = {**payload["reliability"], "brief_id": str(snapshot.id)}
-    payload["finalization_allowed"] = payload["reliability"]["validated"] and snapshot.review_status == "reviewed_draft"
+    payload["reliability"] = {**payload["reliability"], "brief_id": str(snapshot.id), "brief_version": snapshot.version}
+    payload["finalization_allowed"] = (payload["reliability"]["validated"]
+        and not payload["reliability"].get("publication_blockers") and snapshot.review_status == "reviewed_draft")
     session.add(QualityRunRecord(project_id=snapshot.project_id, project_version=version, result_json=payload))
 
 
@@ -334,6 +392,9 @@ def create_initial_brief_snapshot(
     checked_document: tuple[str, bool] | None = None,
 ) -> BriefVersionRecord:
     project = session.scalar(select(ProjectRecord).where(ProjectRecord.id == project_id).with_for_update())
+    from briefready.workflow_execution import assert_stage_lease
+
+    assert_stage_lease(session, project_id)
     if project is None:
         raise NotFoundError("Project not found")
     if project.version != expected_project_version:
@@ -472,7 +533,9 @@ def finalize_reviewed_draft(
     )
     if latest is None or latest.review_status != "reviewed_draft" or latest.origin != "generated":
         raise ConflictError("Review the current generated brief before finalizing")
-    if require_validated or bound_audit(session, latest) is not None:
+    if project.living_revision is not None and latest.source_project_version < project.living_revision:
+        raise ConflictError("Brief is stale; regenerate and review it")
+    if intelligence_upgrade_enabled() or require_validated or bound_audit(session, latest) is not None:
         if brief_validation_status(session, latest) != "validated":
             raise ConflictError("A current independently validated brief is required")
     else:

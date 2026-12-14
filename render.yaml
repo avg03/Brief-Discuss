@@ -6,6 +6,16 @@ services:
     rootDir: backend
     healthCheckPath: /api/health
     envVars:
+      - key: BRIEFREADY_JWT_SECRET
+        generateValue: true
+      - key: BRIEFREADY_ADMIN_USERNAME
+        sync: false
+      - key: BRIEFREADY_ADMIN_PASSWORD
+        sync: false
+      - key: BRIEFREADY_JUDGE_USERNAME
+        sync: false
+      - key: BRIEFREADY_JUDGE_PASSWORD
+        sync: false
       - key: API_PROVIDER
         value: azure
       - key: PRIMARY_ENGINE

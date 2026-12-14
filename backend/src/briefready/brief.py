@@ -36,19 +36,30 @@ def strip_attribution(value: str) -> str:
 
 def professional_statement(value: str) -> str:
     """Normalize common client phrasing without changing the business rule."""
-    value = strip_attribution(value.replace("’", "'"))
+    value = strip_attribution(value.replace("’", "'")).strip()
     patterns = (
+        (r"^(?:Yes|No|Sure|Well|Actually|Basically),\s+(.+)", r"\1"),
+        (r"^Our team (should|must|can|will)\s+(.+)", r"The team \1 \2"),
+        (r"^Our ([\w\s]+? team) (should|must|can|will)\s+(.+)", r"The \1 \2 \3"),
+        (r"^My team (should|must|can|will)\s+(.+)", r"The team \1 \2"),
         (r"^I'd (?:also )?like (?:an?|the) (.+)", r"Include a \1"),
         (r"^I should (?:also )?be able to (.+?)(?: myself)?(?= when |[.]?$)(.*)", r"Enable the owner to \1\2"),
         (r"^A small section (.+) would also be useful[.]?$", r"Provide a small section \1."),
         (r"^The website will showcase affordable, handmade cultural clothing for women[.]?$",
          "Showcase affordable, handmade cultural clothing for women."),
     )
-    for pattern, replacement in patterns:
-        if re.match(pattern, value, re.I):
-            result = re.sub(pattern, replacement, value, count=1, flags=re.I)
-            result = re.sub(r"^Include a ([aeiou])", r"Include an \1", result, flags=re.I)
-            return result[0].upper() + result[1:]
+    changed = True
+    while changed:
+        changed = False
+        for pattern, replacement in patterns:
+            if re.match(pattern, value, re.I):
+                result = re.sub(pattern, replacement, value, count=1, flags=re.I)
+                result = re.sub(r"^Include a ([aeiou])", r"Include an \1", result, flags=re.I)
+                result = result[0].upper() + result[1:] if result else result
+                if result != value:
+                    value = result
+                    changed = True
+                break
     return value
 
 
@@ -103,7 +114,7 @@ def _section(text: str, *, commerce: bool = False) -> str:
             if re.search(pattern, value):
                 return section
     for section, pattern in (
-        ("Scope Exclusions", r"^exclude\b"),
+        ("Scope Exclusions", r"^exclude\b|\b(?:will remain offline|not physical products?|no physical product)\b"),
         ("Privacy and Data Retention", r"\b(retain|retention|deletion|personal information)\b"),
         ("Business Analytics", r"\b(analytics|track bookings|track cancellations)\b"),
         ("Staff Permissions and Scheduling", r"\b(employee schedules?|branch managers|their own schedules?|across branches|both branches)\b"),
@@ -111,10 +122,10 @@ def _section(text: str, *, commerce: bool = False) -> str:
         ("Core Functionality", r"^(?:display|view|browse)\b.*\bproducts?\b"),
         ("Visual and Content Direction", r"\b(brand|logo|photos?|photography|descriptions?|visual|style|typography)\b"),
         ("Project Goals", r"\b(goal|aim|increase|objective)\b"),
-        ("Audience and User Experience", r"\b(audience|accessib\w*|languages?|mobile|visitors?)\b"),
-        ("Delivery and Handover", r"\b(hosting|launch|budget|maintenance|handover|deadline)\b"),
-        ("Project Scope", r"\b(pages?|sections?|integration|exclude)\b"),
-        ("Core Functionality", r"\b(checkout|payment|cart|orders?|booking|catalog|products?|form|registration)\b"),
+        ("Audience and User Experience", r"\b(?:audience|accessib\w*|languages?|mobile|visitors?|serve\s+(?:couples|clients|customers|organizers|individuals|users|businesses|families|teams))\b"),
+        ("Delivery and Handover", r"\b(?:domain\s+(?:and\s+)?hosting|website\s+hosting|site\s+hosting|arrange\s+hosting|handover|deployment|deploy\s+the\s+site|post[- ]launch\s+(?:support|maintenance)|administrator\s+guide|maintenance|project\s+budget|budget\s+(?:is|of|around|about)|launch\s+(?:within|in|by)|want\s+to\s+launch|target\s+launch|launch\s+date|deadline)\b"),
+        ("Project Scope", r"\b(?:at launch|pages?|sections?|integration|exclude)\b"),
+        ("Core Functionality", r"\b(?:checkout|payments?|pay|cart|orders?|booking|catalog|products?|form|registration|quot(?:e|ation)|enquir(?:y|ies)|waitlist|double[- ]booking)\b"),
     ):
         if re.search(pattern, value):
             return section

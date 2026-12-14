@@ -39,7 +39,7 @@ def _response(row: QualityRunRecord, current_version: int) -> QualityResponse:
 
 
 @router.get("", response_model=QualityResponse)
-def get_quality(project_id: UUID, authorization: str | None = Header(default=None)) -> QualityResponse:
+def get_quality(project_id: UUID, authorization: str | None = Header(default=None, alias="X-Project-Token")) -> QualityResponse:
     token = owner_token(authorization)
     try:
         with session_scope(engine()) as session:
@@ -63,7 +63,7 @@ def get_quality(project_id: UUID, authorization: str | None = Header(default=Non
 def validate_project(
     project_id: UUID,
     request: ValidateRequest,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> QualityResponse:
     token = owner_token(authorization)
     try:

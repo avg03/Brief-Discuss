@@ -106,10 +106,15 @@ def test_advance_does_not_extract_without_client_action(monkeypatch):
 
 
 def test_ready_project_runs_freelancer_before_synthesis_and_skips_empty_followup(monkeypatch, caplog):
+    from briefready.recommendations import RecommendationBatch, record_recommendations
+    from briefready.security import hash_token
     from briefready.simulation import SimulationResult
     from briefready.workflow_advance import advance_project_workflow
     from briefready.workflow_status import workflow_status
 
+    monkeypatch.setenv("BRIEFREADY_SYMBOLIC_WORKFLOW_ENABLED", "false")
+    monkeypatch.setenv("BRIEFREADY_NOVEL_WORKFLOW_ENABLED", "false")
+    monkeypatch.setenv("BRIEFREADY_WORKING_MEMORY_URL", "")
     db = create_engine("sqlite://")
     Base.metadata.create_all(db)
     monkeypatch.setattr("briefready.review_service.simulate_v3",
@@ -119,7 +124,7 @@ def test_ready_project_runs_freelancer_before_synthesis_and_skips_empty_followup
 
     monkeypatch.setattr("briefready.model_provider.model_provider_from_env", provider_unavailable)
     with Session(db) as session, session.begin():
-        project = create_project(session, "test-hash")
+        project = create_project(session, hash_token("owner"))
         project.draft_objective = "Sell clothing online"
         add_source(session, project.id, "Customers place orders using website checkout.")
         question = add_question(session, project.id, "Scope", "Where do customers place orders?", rule_id="ordering_method")
@@ -130,7 +135,12 @@ def test_ready_project_runs_freelancer_before_synthesis_and_skips_empty_followup
 
     with caplog.at_level("INFO", logger="uvicorn.error.workflow"):
         status = advance_project_workflow(db, project_id, version, ensure_questions=lambda _: pytest.fail("Unexpected follow-up"))
+        assert status.next_action == "review_recommendations" and status.recommendations
+        with Session(db) as session, session.begin():
+            version = record_recommendations(session, project_id, "owner", RecommendationBatch(expected_project_version=status.project_version))
+        status = advance_project_workflow(db, project_id, version, ensure_questions=lambda _: pytest.fail("Unexpected follow-up"))
     assert status.next_action == "review_brief"
     assert status.client_details_ready_to_ask and not status.open_question_ids
     stages = [record.args[0] for record in caplog.records if record.msg.startswith("workflow_stage=")]
-    assert stages == ["run_simulation", "generate_brief"]
+    assert stages == ["simulation_db_read", "freelancer_graph_and_discovery", "simulation_db_write",
+                      "run_simulation", "generate_brief"]

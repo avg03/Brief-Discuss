@@ -102,13 +102,14 @@ def test_salonx_preserves_facts_and_validates_fallback_before_finalization(proje
     monkeypatch.setattr("briefready.model_provider.model_provider_from_env", unavailable)
     assert synthesize_brief(brief.content_markdown) == brief.content_markdown
     reviewed = review_generated_brief(session, record.id, expected_project_version=record.version, allow_incomplete=True)
-    with pytest.raises(ConflictError, match="quality audit"):
+    with pytest.raises(ConflictError, match="independently validated"):
         finalize_reviewed_draft(session, record.id, expected_project_version=record.version,
                                 allow_incomplete=True, acknowledge_unknown_quality=True)
     save_quality_report(session, record.id, expected_project_version=record.version)
-    finalized = finalize_reviewed_draft(session, record.id, expected_project_version=record.version,
-                                        allow_incomplete=True, acknowledge_unknown_quality=True)
-    assert finalized.review_status == "finalized_draft" and finalized.content_markdown == reviewed.content_markdown
+    with pytest.raises(ConflictError, match="independently validated"):
+        finalize_reviewed_draft(session, record.id, expected_project_version=record.version,
+                                allow_incomplete=True, acknowledge_unknown_quality=True)
+    assert reviewed.review_status == "reviewed_draft" and reviewed.content_markdown == brief.content_markdown
 
 
 def test_retention_conflict_and_explicit_correction(project):
@@ -207,7 +208,7 @@ def test_semantic_answer_batch_retains_original_if_numbers_are_changed(monkeypat
     if captured == "90 days":
         assert len(facts) == 2 and all(fact.end > fact.start for fact in facts)
     else:
-        assert [fact.text for fact in facts] == [raw]
+        assert [(fact.text, fact.uncertain) for fact in facts] == [("Staff publish announcements.", False), (raw, True)]
 
 
 def test_optional_answer_review_timeout_preserves_literal_answer(monkeypatch):

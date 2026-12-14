@@ -32,3 +32,12 @@ def cors_allowed_origins() -> list[str]:
 
 def model_debug_enabled() -> bool:
     return os.getenv("BRIEFREADY_MODEL_DEBUG", "").strip().casefold() in {"1", "true"}
+
+
+def living_brief_enabled() -> bool:
+    return os.getenv("BRIEFREADY_LIVING_BRIEF_ENABLED", "").strip().casefold() in {"1", "true"}
+
+
+def intelligence_upgrade_enabled() -> bool:
+    """The intelligence workflow is a standard product feature."""
+    return True

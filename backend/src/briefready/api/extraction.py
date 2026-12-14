@@ -9,7 +9,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from briefready.api.common import engine, hidden_access_error, owner_token
-from briefready.config import model_debug_enabled
 from briefready.db import session_scope
 from briefready.errors import ModelConfigurationError, ModelOutputError, ModelUnavailableError
 from briefready.extraction import extract_requirements
@@ -35,11 +34,20 @@ class ExtractResponse(BaseModel):
     version: int
 
 
+def _idempotent_intake(project: ProjectRecord | None, source_id: UUID, expected_version: int) -> ExtractResponse | None:
+    messages = (project.primary_dialogue or {}).get("messages") or {} if project else {}
+    if (project is not None and project.primary_dialogue is not None
+            and project.version == expected_version + 1
+            and len(messages) == 1 and str(source_id) in messages):
+        return ExtractResponse(project_id=project.id, requirement_ids=[], version=project.version)
+    return None
+
+
 @router.post("/extract", response_model=ExtractResponse)
 def extract_project(
     project_id: UUID,
     request: ExtractRequest,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> ExtractResponse:
     """Send the original request to the configured AI provider for structured extraction.
 
@@ -49,8 +57,6 @@ def extract_project(
     try:
         with session_scope(engine()) as session:
             project = require_project_owner(session, project_id, token)
-            if project.version != request.expected_project_version:
-                raise ConflictError("Project version changed; refresh before extracting")
             source = session.scalar(
                 select(SourceRecord)
                 .where(SourceRecord.project_id == project_id, SourceRecord.kind == "original")
@@ -61,6 +67,10 @@ def extract_project(
                 raise ConflictError("Project has no original request")
             source_id, raw_text = source.id, source.raw_text
             adaptive = project.primary_dialogue is not None
+            if cached := _idempotent_intake(project, source_id, request.expected_project_version):
+                return cached
+            if project.version != request.expected_project_version:
+                raise ConflictError("Project version changed; refresh before extracting")
             if adaptive and project.primary_dialogue["messages"]:
                 raise ConflictError("Primary intake has already been interpreted")
     except ProjectAccessDenied as exc:
@@ -80,20 +90,18 @@ def extract_project(
             else:
                 result = extract_requirements(raw_text, model_provider_from_env(), project_id=project_id)
     except ModelConfigurationError as exc:
-        detail = str(exc) if model_debug_enabled() else "AI provider is not configured"
-        raise HTTPException(status_code=503, detail=detail) from exc
+        raise HTTPException(status_code=503, detail={"code": "invalid_configuration",
+            "message": "AI review is unavailable. Your original request is saved."}) from exc
     except (ImportError, ValueError) as exc:
         raise HTTPException(status_code=503, detail="AI provider is not configured") from exc
     except ModelUnavailableError as exc:
-        detail = exc.diagnostic if model_debug_enabled() and exc.diagnostic else "AI model is unavailable"
-        if exc.code == "ReadTimeout":
-            detail += ". Your original request is saved. Retry to continue."
-        raise HTTPException(status_code=503, detail=detail) from exc
+        raise HTTPException(status_code=503, detail={"code": exc.failure.code,
+            "message": "AI review is temporarily unavailable. Your original request is saved. Try again to continue."}) from exc
     except ModelOutputError as exc:
         # ModelOutputError messages are fixed validation reasons; never log request text or model output.
-        logger.warning("Extraction model output rejected: %s", exc)
-        detail = str(exc) if model_debug_enabled() else "AI output failed validation"
-        raise HTTPException(status_code=502, detail=detail) from exc
+        logger.warning("Extraction model output rejected project_id=%s code=%s", project_id, exc.code)
+        raise HTTPException(status_code=502, detail={"code": "malformed_model_response",
+            "message": "AI review could not finish. Your original request is saved. Try again to continue."}) from exc
 
     try:
         with session_scope(engine()) as session:
@@ -115,6 +123,10 @@ def extract_project(
     except ProjectAccessDenied as exc:
         raise hidden_access_error() from exc
     except ConflictError as exc:
+        if adaptive:
+            with session_scope(engine()) as session:
+                if cached := _idempotent_intake(session.get(ProjectRecord, project_id), source_id, request.expected_project_version):
+                    return cached
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ModelOutputError as exc:
         raise HTTPException(status_code=502, detail="Extraction evidence failed validation") from exc

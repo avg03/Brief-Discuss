@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session
 
 from briefready.api.common import engine, hidden_access_error, owner_token
 from briefready.checkpoint import postgres_workflow
+from briefready.contracts import ConversationDoubtProof, SpokenAnswer
 from briefready.db import session_scope
-from briefready.models import DecisionRecord, QuestionRecord
+from briefready.models import AnswerRecord, DecisionRecord, QuestionRecord
 from briefready.question_service import defer_question, plan_primary_questions, stop_primary
 from briefready.question_service import PrimaryPlan, explain_primary_questions
 from briefready.question_forms import QuestionFormSchema
@@ -34,6 +35,13 @@ class DeferQuestionRequest(BaseModel):
     expected_project_version: int = Field(ge=1)
 
 
+class PendingAnswer(BaseModel):
+    raw_text: str
+    key: str
+    voice: SpokenAnswer | None = None
+    conversation_doubt: ConversationDoubtProof | None = None
+
+
 class QuestionResponse(BaseModel):
     id: UUID
     decision_id: UUID
@@ -45,12 +53,14 @@ class QuestionResponse(BaseModel):
     form: QuestionFormSchema
     answer: str | None = None
     planning: dict = Field(default_factory=dict)
+    pending_answer: PendingAnswer | None = None
 
 
-def _response(session: Session, question: QuestionRecord) -> QuestionResponse:
+def _response(session: Session, question: QuestionRecord, pending: AnswerRecord | None = None) -> QuestionResponse:
     decision = session.get(DecisionRecord, question.decision_id)
     if decision is None or decision.project_id != question.project_id:
         raise NotFoundError("Question decision not found in project")
+    metadata = (pending.voice_metadata or {}) if pending else {}
     return QuestionResponse(
         id=question.id,
         decision_id=decision.id,
@@ -60,13 +70,16 @@ def _response(session: Session, question: QuestionRecord) -> QuestionResponse:
         phase=question.phase,
         state=question.state,
         form=QuestionFormSchema.model_validate(question.form_schema),
-        answer=decision.answer,
+        answer=(question.planning_metadata or {}).get("historical_answer", decision.answer),
         planning=question.planning_metadata or {},
+        pending_answer=PendingAnswer(raw_text=pending.raw_text, key=pending.idempotency_key,
+            voice={key: metadata[key] for key in ("recognized_text", "session_id") if key in metadata} or None,
+            conversation_doubt=metadata.get("conversation_doubt")) if pending else None,
     )
 
 
 @router.get("/planning", response_model=PrimaryPlan)
-def explain_planning(project_id: UUID, authorization: str | None = Header(default=None)) -> PrimaryPlan:
+def explain_planning(project_id: UUID, authorization: str | None = Header(default=None, alias="X-Project-Token")) -> PrimaryPlan:
     token = owner_token(authorization)
     try:
         with session_scope(engine()) as session:
@@ -81,7 +94,7 @@ def explain_planning(project_id: UUID, authorization: str | None = Header(defaul
 
 
 @router.get("", response_model=list[QuestionResponse])
-def list_questions(project_id: UUID, authorization: str | None = Header(default=None)) -> list[QuestionResponse]:
+def list_questions(project_id: UUID, authorization: str | None = Header(default=None, alias="X-Project-Token")) -> list[QuestionResponse]:
     token = owner_token(authorization)
     try:
         with session_scope(engine()) as session:
@@ -91,7 +104,10 @@ def list_questions(project_id: UUID, authorization: str | None = Header(default=
                 .where(QuestionRecord.project_id == project_id)
                 .order_by(QuestionRecord.created_at, QuestionRecord.id)
             )
-            return [_response(session, row) for row in rows]
+            open_ids = [row.id for row in rows if row.state == "open"]
+            pending = {row.question_id: row for row in session.scalars(select(AnswerRecord).where(
+                AnswerRecord.project_id == project_id, AnswerRecord.question_id.in_(open_ids)))} if open_ids else {}
+            return [_response(session, row, pending.get(row.id)) for row in rows]
     except ProjectAccessDenied as exc:
         raise hidden_access_error() from exc
     except NotFoundError as exc:
@@ -104,7 +120,7 @@ def list_questions(project_id: UUID, authorization: str | None = Header(default=
 def plan_questions(
     project_id: UUID,
     request: PlanQuestionsRequest,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> list[QuestionResponse]:
     token = owner_token(authorization)
     try:
@@ -136,7 +152,7 @@ def plan_questions(
 
 @router.post("/stop", status_code=204)
 def stop_primary_questions(
-    project_id: UUID, request: DeferQuestionRequest, authorization: str | None = Header(default=None),
+    project_id: UUID, request: DeferQuestionRequest, authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> None:
     token = owner_token(authorization)
     try:
@@ -162,7 +178,7 @@ def defer_project_question(
     project_id: UUID,
     question_id: UUID,
     request: DeferQuestionRequest,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> QuestionResponse:
     token = owner_token(authorization)
     try:

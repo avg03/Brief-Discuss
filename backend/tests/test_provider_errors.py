@@ -42,11 +42,73 @@ def test_runtime_rejects_non_azure_provider(monkeypatch, provider_name):
 
 @pytest.fixture
 def azure_settings(monkeypatch):
+    from briefready.model_resilience import Circuits
+
+    monkeypatch.setattr("briefready.model_provider.circuits", Circuits())
     monkeypatch.setenv("API_PROVIDER", "azure")
     monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://example.openai.azure.com/")
     monkeypatch.setenv("AZURE_OPENAI_API_KEY", "azure-fixture-key")
     monkeypatch.setenv("AZURE_OPENAI_LIGHT_DEPLOYMENT", "fast-review")
     monkeypatch.setenv("AZURE_OPENAI_REASONING_DEPLOYMENT", "deep-review")
+
+
+def test_role_fallback_respects_retry_after_budget_and_circuit_scope(monkeypatch, azure_settings):
+    monkeypatch.setenv("AZURE_OPENAI_SYNTHESIS_FALLBACK_DEPLOYMENT", "synthesis-reserve")
+    monkeypatch.setenv("BRIEFREADY_MODEL_CIRCUIT_THRESHOLD", "1")
+    calls = []
+
+    def post(url, **kwargs):
+        deployment = kwargs["json"]["model"]
+        calls.append(deployment)
+        if deployment == "deep-review":
+            return httpx.Response(429, headers={"Retry-After": "120"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok":true}'}}]})
+
+    monkeypatch.setattr("briefready.model_provider.httpx.post", post)
+    provider = post_primary_provider("synthesis")
+    assert provider.generate("Fictional draft", Probe, reasoning=True).ok
+    assert provider.generate("Fictional draft", Probe, reasoning=True).ok
+    with pytest.raises(ModelUnavailableError) as caught:
+        post_primary_provider("verification").generate("Fictional audit", Probe, reasoning=True)
+    assert caught.value.code == "circuit_open"
+    assert calls == ["deep-review", "synthesis-reserve", "synthesis-reserve"]
+
+
+def test_circuit_allows_one_recovery_probe_then_closes(monkeypatch):
+    from briefready.model_resilience import Circuits
+
+    current_time = 100.
+    monkeypatch.setenv("BRIEFREADY_MODEL_CIRCUIT_THRESHOLD", "1")
+    monkeypatch.setenv("BRIEFREADY_MODEL_CIRCUIT_COOLDOWN_SECONDS", "2")
+    monkeypatch.setattr("briefready.model_resilience.monotonic", lambda: current_time)
+    circuit = Circuits()
+    key = ("resource", "deployment")
+    assert circuit.allow(key)
+    assert circuit.record(key, failed=True) == "circuit_opened"
+    assert not circuit.allow(key)
+    current_time += 2
+    assert circuit.allow(key)
+    assert not circuit.allow(key)
+    assert circuit.record(key, failed=False) == "circuit_recovered"
+    assert circuit.allow(key)
+
+
+@pytest.mark.parametrize("status", [401, 503])
+def test_azure_failure_classification_and_bounded_fallback(monkeypatch, azure_settings, status):
+    monkeypatch.setenv("AZURE_OPENAI_VERIFICATION_FALLBACK_DEPLOYMENT", "verification-reserve")
+    calls = []
+
+    def post(url, **kwargs):
+        calls.append(kwargs["json"]["model"])
+        return httpx.Response(status)
+
+    monkeypatch.setattr("briefready.model_provider.httpx.post", post)
+    with pytest.raises(ModelUnavailableError) as caught:
+        post_primary_provider("verification").generate("Fictional audit", Probe, reasoning=True)
+    if status == 401:
+        assert caught.value.failure.code == "authentication_failed" and calls == ["deep-review"]
+    else:
+        assert caught.value.failure.code == "provider_unavailable" and calls == ["deep-review", "verification-reserve"]
 
 
 @pytest.mark.parametrize("endpoint_suffix", ["", "/openai/v1/"])
@@ -261,7 +323,7 @@ def test_azure_does_not_accept_truncated_json(monkeypatch, azure_settings):
 
 
 @pytest.mark.parametrize("testing", [False, True])
-def test_groq_rate_limit_reaches_only_testing_extraction(monkeypatch, testing):
+def test_extraction_redacts_upstream_details_even_with_model_debug(monkeypatch, testing):
     monkeypatch.setenv("BRIEFREADY_MODEL_DEBUG", "true" if testing else "false")
     monkeypatch.setattr("briefready.model_provider.time.sleep", lambda _: None)
     provider = GroqProvider(api_key="local-test-key", light_model="test", reasoning_model="test")
@@ -288,9 +350,10 @@ def test_groq_rate_limit_reaches_only_testing_extraction(monkeypatch, testing):
     with pytest.raises(HTTPException) as response:
         extract_project(project_id, ExtractRequest(expected_project_version=1), f"Bearer {token.plaintext}")
     assert response.value.status_code == 503 and len(attempts) == 2
-    expected = ("Groq API HTTP 429 (rate_limit_error): Rate limit reached for test. Key [redacted]."
-                if testing else "AI model is unavailable")
-    assert response.value.detail == expected
+    assert response.value.detail == {
+        "code": "rate_limited",
+        "message": "AI review is temporarily unavailable. Your original request is saved. Try again to continue.",
+    }
 
 
 def test_gemini_keeps_provider_status_and_omits_echoed_prompt(monkeypatch):

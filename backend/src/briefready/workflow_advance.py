@@ -2,12 +2,14 @@
 
 from collections.abc import Callable
 from datetime import datetime, timezone
+import os
 from typing import TypedDict
 from uuid import UUID
 
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
 from briefready.db import session_scope
 from briefready.models import ProjectRecord, QuestionRecord
@@ -18,7 +20,8 @@ from briefready.secondary_store import schedule_secondary
 from briefready.workflow_status import WorkflowStatus, workflow_status
 from briefready.workflow_metrics import logger, measure_stage
 from briefready.simulation_store import discovery_route
-from briefready.workflow_execution import claim_stage, finish_stage
+from briefready.workflow_execution import claim_stage, finish_stage, stage_lease
+from briefready.working_memory import project_memory
 
 
 class AdvanceState(TypedDict):
@@ -53,7 +56,7 @@ def advance_project_workflow(
     def inspect(state: AdvanceState) -> dict:
         current = read_status() if state["completed"] else state["status"]
         key = (current.next_action, current.project_version)
-        if current.next_action in actions and (key in state["completed"] or len(state["completed"]) >= 8):
+        if current.next_action in actions and (key in state["completed"] or len(state["completed"]) >= 10):
             raise ConflictError("Automatic review could not advance. Refresh and try again.")
         return {"status": current}
 
@@ -73,18 +76,32 @@ def advance_project_workflow(
             claim = claim_stage(engine, project_id, current_version, action, discovery_route())
             if claim is not None:
                 try:
-                    with measure_stage(action, project_id):
+                    with stage_lease(claim), measure_stage(action, project_id):
                         result = actions[action](current_version)
                 except Exception as exc:
-                    finish_stage(engine, claim, error=exc)
-                    raise
-                finish_stage(engine, claim, result=result)
+                    try:
+                        finish_stage(engine, claim, error=exc)
+                    except SQLAlchemyError:
+                        logger.info("stage_failure_write_unavailable project_id=%s execution_id=%s", project_id, claim[0])
+                    if not (action in {"compile_primary", "run_simulation", "run_quality"} and isinstance(exc, ConflictError)
+                            and review_answer_superseded(current_version)):
+                        raise
+                else:
+                    finish_stage(engine, claim, result=result)
             return {"completed": [*state["completed"], (action, current_version)]}
 
         return step
 
+    def review_answer_superseded(revision: int) -> bool:
+        with session_scope(engine) as session:
+            project = session.get(ProjectRecord, project_id)
+            return (project is not None and project.version > revision
+                    and (project.primary_dialogue or {}).get("review_doubt", {}).get("answer_revision") == project.version)
+
     def pause_for_questions(state: AdvanceState) -> dict:
         ensure_questions(project_id)
+        logger.info("workflow_recovery_completed project_id=%s revision=%s", project_id,
+                    state["status"].project_version)
         return {}
 
     graph = StateGraph(AdvanceState)
@@ -111,4 +128,11 @@ def advance_project_workflow(
         logger.info("workflow_review_ready project_id=%s elapsed_ms=%.0f primary=%d secondary=%d",
                     project_id, (datetime.now(timezone.utc) - created_at).total_seconds() * 1000,
                     counts.get("primary", 0), counts.get("secondary", 0))
-    return result["status"]
+    status = result["status"]
+    if os.getenv("BRIEFREADY_WORKING_MEMORY_URL", "").strip():
+        try:
+            project_memory(engine, project_id, status.project_version)
+        except (ConflictError, SQLAlchemyError):
+            # A later advancement can project the newer revision from PostgreSQL.
+            pass
+    return status

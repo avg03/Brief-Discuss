@@ -13,6 +13,16 @@ class Record(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class SpokenAnswer(BaseModel):
+    session_id: UUID
+    recognized_text: str = Field(min_length=1, max_length=30000, pattern=r"\S")
+
+
+class ConversationDoubtProof(BaseModel):
+    session_id: UUID
+    doubt_id: UUID
+
+
 class ProjectStatus(StrEnum):
     DRAFT = "draft"
     EXTRACTING = "extracting"

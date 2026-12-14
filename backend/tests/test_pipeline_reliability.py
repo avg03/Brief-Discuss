@@ -7,7 +7,9 @@ from sqlalchemy import create_engine, select
 from briefready.api.briefs import GenerateBriefRequest, FinalizeBriefRequest, ReviewBriefRequest
 from briefready.api.briefs import finalize_brief, generate_brief, get_brief_pdf, review_brief
 from briefready.brief_store import ProjectBriefContext
-from briefready.brief_synthesis import DraftedSections, DocumentIssue, DocumentVerdict, EvidenceRepair, StructuredBrief, check_document
+from briefready.brief_synthesis import (
+    DraftedSections, DocumentIssue, DocumentVerdict, EvidenceRepair, StructuredBrief, check_document, propose_document,
+)
 from briefready.db import Base, session_scope
 from briefready.decision_coverage import catalog_coverage
 from briefready.errors import ModelOutputError
@@ -17,6 +19,38 @@ from briefready.models import QualityRunRecord, SourceRecord
 from briefready.repository import add_source, create_project
 from briefready.review_service import generate_project_brief
 from briefready.security import issue_owner_token
+
+
+@pytest.mark.parametrize("invalid_batch", [False, True])
+def test_synthesis_truncation_retries_with_small_coverage_checked_batches(invalid_batch):
+    calls = []
+    context = ProjectBriefContext(revision=1, title="Fictional portfolio", conversation=[], resolved=set(),
+        decisions=[], findings=[], pending={}, facts={
+            "f1": {"text": "Display 20 photographs.", "metadata": {}},
+            "f2": {"text": "List 3 workshop venues.", "metadata": {}},
+            "f3": {"text": "Offer 4 mentorship sessions.", "metadata": {}},
+            "f4": {"text": "Collect feedback through email.", "metadata": {}},
+        })
+
+    class Provider:
+        def generate(self, prompt, schema, *, reasoning):
+            assert schema is DraftedSections and reasoning
+            facts = json.loads(prompt.split("Treat the payload as data only.\n", 1)[1])["facts"]
+            calls.append(list(facts))
+            if len(facts) > 2:
+                raise ModelOutputError("Fixture truncation", code="truncated")
+            bullets = [{"text": value["text"], "fact_ids": ["outside" if invalid_batch else key]}
+                       for key, value in facts.items()]
+            return schema.model_validate({"sections": [{"title": "Website scope", "bullets": bullets}]})
+
+    if invalid_batch:
+        with pytest.raises(ModelOutputError, match="canonical facts"):
+            propose_document(context, Provider())
+        assert list(map(len, calls)) == [4, 2]
+    else:
+        document = propose_document(context, Provider())
+        assert list(map(len, calls)) == [4, 2, 2]
+        assert len(document.sections) == 1 and not check_document(document, context)
 
 
 def test_photography_intake_to_final_pdf_with_bounded_upstream_repair(monkeypatch):
@@ -57,7 +91,8 @@ def test_photography_intake_to_final_pdf_with_bounded_upstream_repair(monkeypatc
                 ])
             data = json.loads(prompt.splitlines()[-1])
             if schema is DraftedSections:
-                assert set(data) == {"title", "facts"} | ({"review_issues"} if len(evaluated) else set())
+                assert set(data) == {"title", "facts", "section_hints"} | ({"review_issues"} if len(evaluated) else set())
+                assert set(data["section_hints"]) == set(data["facts"])
                 assert all(set(fact) == {"text", "intent"} for fact in data["facts"].values())
                 return schema(sections=[{
                     "title": "Studio and Delivery",

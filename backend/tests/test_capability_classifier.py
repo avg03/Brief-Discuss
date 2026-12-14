@@ -33,7 +33,7 @@ def test_business_maintenance_does_not_activate_site_operations():
     ("Clients can select appointment slots at the salon.", {"scheduled_services"}, {"maintenance"}),
     ("Customers can book an appointment for a photo shoot.", {"booking"}, {"checkout"}),
     ("Allow members to book classes with limited seats.", {"capacity_reservation"}, set()),
-    ("Customers must approve the quotation before additional work starts.", {"inspection_pricing"}, set()),
+    ("Customers must approve the quotation before additional work starts.", {"quotation_approval"}, {"inspection_pricing", "inspection_fee"}),
     ("No website maintenance is required.", set(), {"maintenance"}),
     ("We might add website maintenance if needed.", set(), {"maintenance"}),
 ])

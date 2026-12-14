@@ -10,6 +10,9 @@ from pydantic import BaseModel, Field
 from briefready.capability_classifier import Classification
 from briefready.errors import ModelOutputError
 from briefready.dependency_graph import DecisionImpact, GraphDecision, graph_fingerprint, load_dependency_graph, normalized_question, traverse
+from briefready.workflow_compilation import WorkflowCompilation
+from briefready.workflow_scenarios import ScenarioReview
+from briefready.workflow_solver import SolverExecution, SolverResult
 
 
 class Scenario(StrEnum):
@@ -30,10 +33,13 @@ class ConfirmedFeature(BaseModel):
     requirement_id: UUID
     text: str = Field(min_length=1)
     capabilities: set[str] = Field(default_factory=set)
+    decision_ids: set[str] = Field(default_factory=set, exclude=True)
     evidence: list["SimulationEvidence"] = Field(default_factory=list)
     private_profile: bool = False
     capability_reviewed: bool = False
+    conversation_reviewed: bool = False
     requirement_version: int = 1
+    rule_modality: Literal["mandatory", "preference"] | None = None
 
 
 class SimulationEvidence(BaseModel):
@@ -87,9 +93,40 @@ class Finding(BaseModel):
     critical: bool = False
     priority: float | None = None
     source: str | None = None
+    scenario_trace_id: str | None = None
+
+
+class NovelWorkflowScenario(BaseModel):
+    workflow_ids: list[str] = Field(min_length=1, max_length=3)
+    required_capabilities: list[str] = Field(min_length=1, max_length=6)
+    evidence_ids: list[UUID] = Field(min_length=1, max_length=6)
+    trigger_evidence_id: UUID
+    trigger_quote: str = Field(min_length=5, max_length=400)
+    scenario: str = Field(min_length=5, max_length=600)
+    missing_decision: str = Field(min_length=5, max_length=240)
+    decision_id: str | None = Field(default=None, max_length=80)
+    question: str = Field(min_length=5, max_length=320)
+    applicability: str = Field(min_length=5, max_length=500)
+    owner: Literal["client", "joint"]
+    provisional: Literal[True] = True
+
+
+class NovelWorkflowReview(BaseModel):
+    status: Literal["ready", "no_provider", "provider_error", "no_scope"]
+    candidates: list[NovelWorkflowScenario] = Field(default_factory=list)
+    rejected: int = 0
+    input_fingerprint: str | None = None
+
+
+class CapabilityDiscovery(BaseModel):
+    status: Literal["mapped", "excluded", "unmapped", "deferred", "provider_unavailable"]
+    evidence_ids: list[UUID]
+    verified_mappings: dict[str, UUID] = Field(default_factory=dict)
+    conversation: bool = False
 
 
 class SimulationResult(BaseModel):
+    timings_ms: dict[str, int] = Field(default_factory=dict)
     modules: list[SuggestedModule]
     findings: list[Finding]
     model_used: bool
@@ -102,9 +139,15 @@ class SimulationResult(BaseModel):
     task_reviews: list[dict] = Field(default_factory=list)
     diagnostics: dict[str, int] = Field(default_factory=dict)
     capability_classifications: list[Classification] = Field(default_factory=list)
+    capability_discovery: dict[UUID, CapabilityDiscovery] = Field(default_factory=dict)
     scope_versions: dict[UUID, int] = Field(default_factory=dict)
     discovery_route: str | None = None
     discovery_status: Literal["complete", "graph_only", "degraded", "refreshed"] = "graph_only"
+    workflow_compilation: WorkflowCompilation | None = None
+    workflow_consistency: SolverResult | None = None
+    solver_execution: SolverExecution | None = None
+    workflow_scenarios: ScenarioReview | None = None
+    novel_workflow_review: NovelWorkflowReview | None = None
 
 
 class SimulationProvider(Protocol):

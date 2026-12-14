@@ -1,6 +1,7 @@
 """Apply extracted client facts using existing versioned requirements and evidence."""
 
 from collections import defaultdict
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import select
@@ -9,6 +10,15 @@ from sqlalchemy.orm import Session
 from briefready.answer_facts import AnswerFact, COMPOSITE_DECISIONS, answered_by_facts, explicit_correction
 from briefready.decision_coverage import catalog_coverage
 from briefready.models import AnswerRecord, DecisionRecord, EvidenceRecord, QuestionRecord, RequirementRecord, RequirementRevisionRecord
+from briefready.scope_events import requirement_keys
+
+
+@dataclass(frozen=True)
+class AnswerReconciliation:
+    answered: bool
+    requirements: tuple[RequirementRecord, ...]
+    previous_keys: set[str]
+    decisions: set[str]
 
 
 def _change(session: Session, row: RequirementRecord, text: str, status: str, metadata: dict) -> None:
@@ -23,7 +33,7 @@ def _change(session: Session, row: RequirementRecord, text: str, status: str, me
 def reconcile_answer(
     session: Session, answer: AnswerRecord, facts: list[AnswerFact], current: DecisionRecord,
     *, require_explicit: bool = False,
-) -> bool:
+) -> AnswerReconciliation:
     project_id: UUID = answer.project_id
     history: dict[str, list[RequirementRecord]] = defaultdict(list)
     for row in session.scalars(select(RequirementRecord).where(
@@ -34,17 +44,37 @@ def reconcile_answer(
             history[metadata["fact_key"]].append(row)
     prior = {key: rows[-1] for key, rows in history.items()}
     direct = current.rule_id
+    changed: dict[UUID, RequirementRecord] = {}
+    previous_keys: set[str] = set()
     affected = {rule for rule, members in COMPOSITE_DECISIONS.items() if any(fact.key in members for fact in facts)}
     explicit_only = {"data_retention", "booking_confirmation_channel", "booking_staff_availability", "booking_service_duration"}
     resolved = answered_by_facts(facts)
     excluded_sales = any(fact.excluded == "online_ordering" and not fact.uncertain for fact in facts)
     sales_decisions = {"ordering_method", "payment_method", "cart_behavior", "fulfillment_method",
                        "delivery_regions", "shipping_fees", "order_notifications"} if excluded_sales else set()
-    direct_witness = next((fact for fact in facts if not fact.uncertain and not fact.literal_only and not fact.decisions
-                           and not fact.attributes.conditional and not fact.attributes.remaining_aspects
-                           and not fact.related_decisions), None)
-    if direct and not require_explicit and direct not in explicit_only and direct_witness is not None:
-        resolved.add(direct)
+    has_unresolved_clause = any(
+        fact.uncertain or fact.review_pending or (fact.attributes.conditional and fact.attributes.kind == "preference")
+        or bool(fact.attributes.remaining_aspects)
+        for fact in facts
+    )
+    direct_witness = next((
+        fact for fact in facts
+        if not fact.uncertain and not fact.review_pending
+        and not (fact.attributes.conditional and fact.attributes.kind == "preference")
+        and not fact.attributes.remaining_aspects
+        and (
+            direct in fact.decisions
+            or (direct in fact.related_decisions and not has_unresolved_clause)
+            or (not fact.literal_only and not fact.decisions and not fact.related_decisions)
+            or (not has_unresolved_clause and direct not in explicit_only)
+        )
+    ), None)
+    if direct and not require_explicit and direct_witness is not None and (
+        direct not in explicit_only or direct in direct_witness.decisions
+        or direct in direct_witness.related_decisions or not has_unresolved_clause
+    ):
+        if not has_unresolved_clause or direct in direct_witness.decisions:
+            resolved.add(direct)
     explicitly_linked = any(direct in fact.decisions for fact in facts)
     variants: dict[str, set[str]] = defaultdict(set)
     for fact in facts:
@@ -60,6 +90,8 @@ def reconcile_answer(
         resolved.discard(direct)
         for key in conflicted & prior.keys():
             old = prior[key]
+            previous_keys.update(requirement_keys(old))
+            changed[old.id] = old
             metadata = old.decision_coverage
             links = {rule: "uncertain" for rule in metadata.get("links", {})}
             resolved.difference_update(links)
@@ -77,6 +109,8 @@ def reconcile_answer(
         if not 0 <= fact.start < fact.end <= len(answer.raw_text):
             raise ValueError("Reconciled evidence is outside the client answer")
         old = prior.get(fact.key) if fact.key else None
+        if old is not None:
+            previous_keys.update(requirement_keys(old))
         unclear = fact.uncertain or fact.key in conflicted
         status = "unclear" if unclear else "confirmed"
         links = {rule: "conditional" if fact.attributes.conditional else
@@ -104,6 +138,8 @@ def reconcile_answer(
             row = old
             if correction:
                 for earlier in history[fact.key][:-1]:
+                    previous_keys.update(requirement_keys(earlier))
+                    changed[earlier.id] = earlier
                     _change(session, earlier, earlier.text, "unclear",
                             {**earlier.decision_coverage, "superseded": True, "links": {}})
         elif old is not None and old.status == status and old.text.casefold() == fact.text.casefold():
@@ -119,6 +155,7 @@ def reconcile_answer(
             session.flush()
         session.add(EvidenceRecord(requirement_id=row.id, requirement_version=row.version, answer_id=answer.id,
                                    start_offset=fact.start, end_offset=fact.end, quote=quote))
+        changed[row.id] = row
         witnesses.update({rule: quote for rule, state in links.items() if state == "resolved"})
 
     if affected:
@@ -140,4 +177,7 @@ def reconcile_answer(
             decision.state = question.state = "answered"
             decision.answer = witnesses[decision.rule_id]
             decision.version += 1
-    return direct is None or direct in resolved
+    decisions = set(witnesses) | affected
+    if direct:
+        decisions.add(direct)
+    return AnswerReconciliation(direct is None or direct in resolved, tuple(changed.values()), previous_keys, decisions)

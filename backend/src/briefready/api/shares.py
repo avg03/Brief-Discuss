@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from briefready.api.common import engine, hidden_access_error, owner_token
 from briefready.brief import client_brief_markdown
-from briefready.brief_store import brief_validation_status
+from briefready.brief_store import bound_audit, snapshot_audit_status
 from briefready.db import session_scope
 from briefready.models import BriefShareRecord
 from briefready.repository import ConflictError, NotFoundError
@@ -58,7 +58,7 @@ def create_brief_share(
     project_id: UUID,
     request: CreateShareRequest,
     response: Response,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> CreatedShareResponse:
     token = owner_token(authorization)
     try:
@@ -87,7 +87,7 @@ def create_brief_share(
 
 
 @owner_router.get("", response_model=list[ShareMetadata])
-def get_project_shares(project_id: UUID, authorization: str | None = Header(default=None)) -> list[ShareMetadata]:
+def get_project_shares(project_id: UUID, authorization: str | None = Header(default=None, alias="X-Project-Token")) -> list[ShareMetadata]:
     token = owner_token(authorization)
     try:
         with session_scope(engine()) as session:
@@ -104,7 +104,7 @@ def revoke_brief_share(
     project_id: UUID,
     share_id: UUID,
     request: RevokeShareRequest,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> ShareMetadata:
     token = owner_token(authorization)
     try:
@@ -142,7 +142,8 @@ def read_shared_brief(
                 content_markdown=client_brief_markdown(brief.content_markdown),
                 incomplete=brief.incomplete,
                 review_status=brief.review_status if (
-                    brief.review_status != "finalized_draft" or brief_validation_status(session, brief) == "validated"
+                    brief.review_status != "finalized_draft"
+                    or snapshot_audit_status(brief, bound_audit(session, brief)) == "validated"
                 ) else "unvalidated_draft",
             )
         response.headers["Cache-Control"] = "private, no-store"

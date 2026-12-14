@@ -14,6 +14,7 @@ from briefready.models import (
     RequirementRevisionRecord,
 )
 from briefready.repository import ConflictError, NotFoundError, add_source
+from briefready.scope_events import record_scope_change, requirement_keys
 
 
 def revise_requirement(
@@ -45,23 +46,34 @@ def revise_requirement(
         raise NotFoundError("Requirement not found in project")
     if requirement.version != expected_requirement_version:
         raise ConflictError("Requirement version changed; refresh before editing")
-    old_text, old_status, old_version = requirement.text, requirement.status, requirement.version
+    previous_keys = requirement_keys(requirement)
     metadata = requirement.decision_coverage or {}
     affected = set(metadata.get("links", {})) | {proof["decision_id"] for proof in metadata.get("reviewed_aspects", [])}
-    new_version = old_version + 1
-
+    evidence = None
     if new_status == RequirementStatus.CONFIRMED:
         statement = add_source(session, project_id, new_text, kind="client_review")
-        session.add(
-            EvidenceRecord(
-                requirement_id=requirement_id,
-                requirement_version=new_version,
-                source_id=statement.id,
-                start_offset=0,
-                end_offset=len(new_text),
-                quote=new_text,
-            )
-        )
+        evidence = EvidenceRecord(source_id=statement.id, start_offset=0, end_offset=len(new_text), quote=new_text)
+    apply_requirement_revision(session, requirement, new_text, new_status, evidence)
+    refresh_recorded_decisions(session, project_id, affected)
+    record_scope_change(session, project, "requirement_revision", [requirement], previous_keys=previous_keys)
+    session.flush()
+    return requirement
+
+
+def apply_requirement_revision(
+    session: Session, requirement: RequirementRecord, new_text: str,
+    new_status: RequirementStatus, evidence: EvidenceRecord | None,
+) -> None:
+    """Write a reviewed revision inside the caller's locked scope transaction."""
+    requirement_id = requirement.id
+    old_text, old_status, old_version = requirement.text, requirement.status, requirement.version
+    new_version = old_version + 1
+    if new_status == RequirementStatus.CONFIRMED:
+        if evidence is None:
+            raise ValueError("A confirmed revision requires client evidence")
+        evidence.requirement_id = requirement_id
+        evidence.requirement_version = new_version
+        session.add(evidence)
     elif new_status == RequirementStatus.UNCLEAR and new_text == old_text:
         prior = session.scalars(
             select(EvidenceRecord).where(
@@ -99,8 +111,4 @@ def revise_requirement(
             editor="owner",
         )
     )
-    project.version += 1
-    refresh_recorded_decisions(session, project_id, affected)
-    session.flush()
-    return requirement
 

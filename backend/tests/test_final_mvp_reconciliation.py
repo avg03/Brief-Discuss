@@ -8,13 +8,15 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 
 from briefready.api import projects
+from briefready.answer_facts import extract_answer_facts
 from briefready.brief_synthesis import EvidenceRepair, fallback_document, render_document
 from briefready.brief_store import current_brief_contents, project_brief_context
 from briefready.db import Base, session_scope
 from briefready.decision_coverage import catalog_coverage, refresh_recorded_decisions
 from briefready.extraction_store import apply_review_repairs
 from briefready.models import DecisionRecord, EvidenceRecord, RequirementRecord, RequirementRevisionRecord
-from briefready.repository import add_question, add_source, create_project
+from briefready.repository import add_question, add_source, create_project, submit_answer
+from briefready.question_forms import QuestionFormSchema
 from briefready.security import hash_token
 from briefready.primary_state import empty_dialogue
 from briefready.workflow_status import workflow_status
@@ -180,6 +182,8 @@ def test_evidence_read_queries_do_not_scale_with_fact_count(project_session):
 
 
 def test_exhausted_adaptive_round_refreshes_without_repeat_model_discovery(monkeypatch):
+    monkeypatch.setenv("BRIEFREADY_SYMBOLIC_WORKFLOW_ENABLED", "false")
+    monkeypatch.setenv("BRIEFREADY_NOVEL_WORKFLOW_ENABLED", "false")
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     model_requests = []
@@ -202,7 +206,7 @@ def test_exhausted_adaptive_round_refreshes_without_repeat_model_discovery(monke
         project.version += 1
     updated = run_freelancer_review(engine, project_id, 2)
     assert updated.id != first.id and model_requests == ["model"]
-    assert updated.result_json["diagnostics"]["incremental_refresh"] == 1
+    assert updated.result_json["diagnostics"]["unchanged_inputs_reused"] == 1
     with Session(engine) as session, session.begin():
         project = session.get(type(project), project_id)
         source = add_source(session, project.id, "Customers must also be able to check out on the site.")
@@ -267,4 +271,64 @@ def test_fallback_groups_typed_constraints_and_preserves_condition(project_sessi
     context = project_brief_context(session, project.id)
     draft = fallback_document(context)
     assert [section.title for section in draft.sections] == ["Order Fulfilment", "Operational Constraints", "Budget and Timeline"]
-    assert "Conditional preference: Evening appointments depend on staffing" in render_document(draft)
+    assert "Evening appointments depend on staffing" in render_document(draft)
+    assert "Conditional preference:" not in render_document(draft)
+
+
+@pytest.mark.parametrize(("alternative", "decision_state"), [
+    ("reschedule the customer's approval", "deferred"),
+    ("reschedule the booking with customer approval", "answered"),
+])
+def test_mechanic_answer_preserves_clear_options_and_requires_clear_customer_approval(project_session, alternative, decision_state):
+    session, project = project_session
+    question = add_question(session, project.id, "Technician allocation", "What happens if a technician cannot attend?",
+                            phase="secondary", rule_id="technician_allocation", form=QuestionFormSchema(kind="long_text"))
+    answer = ("If no qualified technician is available, customers must be offered alternative time slots. "
+              f"If an assigned technician becomes unavailable, the manager should reassign another qualified technician or {alternative}.")
+    submit_answer(session, project.id, question.id, answer, "mechanic-answer", expected_project_version=project.version)
+    assert question.state == decision_state
+    context = project_brief_context(session, project.id)
+    markdown = render_document(fallback_document(context))
+    assert "offered alternative time slots" in markdown
+    if decision_state == "deferred":
+        assert "may reassign another qualified technician" in markdown
+        assert "customer approval is required" not in markdown
+        assert any(alternative in row["text"] for row in context.unconfirmed)
+        assert "technician_allocation" in context.pending
+    else:
+        assert "should either reassign another qualified technician or use the rescheduling option" in markdown
+        assert "customer approval is required if the manager chooses to reschedule" in markdown
+
+
+def test_inspection_fee_rules_remain_atomic_evidenced_and_reach_brief(project_session):
+    session, project = project_session
+    question = add_question(session, project.id, "Inspection quote", "How is the inspection fee handled?",
+                            phase="secondary", rule_id="inspection_quote_workflow", form=QuestionFormSchema(kind="long_text"))
+    decline = "The inspection fee is non-refundable if the customer declines the quote."
+    approval = ("If approved, the inspection fee is deducted from the total repair cost, "
+                "and an online payment link is generated for the remaining amount.")
+    assert not any(fact.key for fact in extract_answer_facts(approval))
+    raw = f"{decline} {approval}"
+    submit_answer(session, project.id, question.id, raw, "inspection-answer", expected_project_version=project.version)
+    assert question.state == "answered"
+    context = project_brief_context(session, project.id)
+    assert len(context.facts) == 3
+    assert {fact["metadata"]["fact_key"] for fact in context.facts.values()} == {
+        "inspection_fee_declined", "inspection_fee_credit", "inspection_fee_balance_link",
+    }
+    assert all(raw[span["start"]:span["end"]] == span["quote"]
+               for fact in context.facts.values() for span in fact["evidence"])
+    markdown = render_document(fallback_document(context))
+    assert r"non\-refundable" in markdown
+    assert "deduct the inspection fee from the total repair cost" in markdown
+    assert "generate an online payment link for the remaining amount" in markdown
+
+
+def test_fallback_keeps_mandatory_availability_gate_out_of_preference_label(project_session):
+    session, project = project_session
+    rule = "Pickup bookings require confirmation based on driver availability."
+    source = add_source(session, project.id, rule)
+    add_fact(session, project, source, rule, kind="requirement", conditional=True)
+    markdown = render_document(fallback_document(project_brief_context(session, project.id)))
+    assert "Pickup bookings require confirmation based on driver availability" in markdown
+    assert "Conditional preference" not in markdown

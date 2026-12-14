@@ -17,7 +17,7 @@ _PATTERNS = {
     "contact_form": re.compile(r"\b(contact|enquiry|inquiry) form\b", re.I),
     "registration": re.compile(r"\bregistration (?:form|page|process)|\bregister for (?:an? |the )?event\b", re.I),
     "multilingual": re.compile(r"\b(multilingual|translations?|English and Hindi|Hindi and English)\b", re.I),
-    "delivery": re.compile(r"\b(delivery|shipping|ship orders)\b", re.I),
+    "delivery": re.compile(r"\b(delivery|shipping|ship orders|pick[ -]?up and drop[ -]?off)\b", re.I),
 }
 _NEGATION = re.compile(r"\b(no|not|without|do not|don't|does not|doesn't)\b", re.I)
 
@@ -33,7 +33,8 @@ def _positive_match(text: str, pattern: re.Pattern[str]) -> bool:
 def derive_capabilities(requirements: Iterable[RequirementRecord]) -> set[str]:
     capabilities: set[str] = set()
     for requirement in requirements:
-        if requirement.status != "confirmed" or (requirement.decision_coverage or {}).get("conditional"):
+        metadata = requirement.decision_coverage or {}
+        if requirement.status != "confirmed" or (metadata.get("conditional") and metadata.get("kind") == "preference"):
             continue
         excluded = (requirement.decision_coverage or {}).get("excluded_capability")
         if excluded:
@@ -67,6 +68,12 @@ _EXCLUSION = re.compile(
     r"don't (?:need|want|include|support)|out of scope)\b", re.I,
 )
 _UNCERTAINTY = re.compile(r"\b(?:maybe|might|possibly|if needed|if possible|if feasible|considering|not sure)\b", re.I)
+_AREA_DELIVERY = re.compile(r"\b(?:delivery|deliver|ship|shipping)\s+(?:to|in|within|across|outside)\s+[\w-]+", re.I)
+_NO_INSPECTION_FEE = re.compile(
+    r"\b(?:(?:no|without|do not charge|don't charge)\s+(?:an?\s+)?(?:inspection|consultation)"
+    r"(?:\s+or\s+(?:inspection|consultation))?\s+(?:fee|charge)|"
+    r"(?:inspection|consultation)\s+(?:fee|charge)\s+(?:is\s+)?(?:waived|free|not charged))\b", re.I,
+)
 _COD = re.compile(r"\bcash on delivery\b", re.I)
 WEBSITE_MAINTENANCE = re.compile(
     r"\b(?:website|site|technical)\s+(?:maintenance|support|backups?)\b|"
@@ -96,6 +103,9 @@ def simulation_capabilities(
     for node in graph.nodes:
         if node.kind != "capability" or not node.aliases:
             continue
+        if node.id == "inspection_fee" and any(_NO_INSPECTION_FEE.search(quote) for quote in evidence):
+            excluded.add(node.id)
+            continue
         pattern = WEBSITE_MAINTENANCE if node.id == "maintenance" else _alias_pattern(tuple(node.aliases))
         affirmed = False
         for quote in evidence:
@@ -106,7 +116,8 @@ def simulation_capabilities(
                     if _EXCLUSION.search(prefix) or re.match(
                         r"\s+(?:is|are)\s+(?:excluded|out of scope|not (?:needed|required|in scope))", suffix, re.I,
                     ):
-                        excluded.add(node.id)
+                        if node.id != "delivery" or not _AREA_DELIVERY.search(clause):
+                            excluded.add(node.id)
                     elif not _UNCERTAINTY.search(clause):
                         affirmed = True
         if affirmed and pattern.search(statement):
@@ -118,4 +129,11 @@ def simulation_capabilities(
     if "no_ordering" in deterministic:
         excluded.update({"online_ordering", "whatsapp_ordering"})
     return active - excluded, excluded
+
+
+def has_branch_evidence(capability: str, quotes: list[str], graph: GraphDefinition) -> bool:
+    if capability not in {"inspection_pricing", "inspection_fee"}:
+        return True
+    matched, _ = simulation_capabilities(" ".join(quotes), quotes, graph)
+    return capability in matched
 

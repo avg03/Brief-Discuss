@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from secrets import token_urlsafe
 
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
@@ -7,9 +8,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from briefready.db import Base
+from briefready.auth import PASSWORDS, issue_access_token
 from briefready.errors import ModelUnavailableError
 from briefready.main import app
-from briefready.models import EvidenceRecord, RequirementRecord
+from briefready.models import EvidenceRecord, RequirementRecord, UserRecord
 from briefready.repository import add_source, create_project
 from briefready.security import issue_owner_token
 from briefready.workflow import build_workflow
@@ -19,8 +21,16 @@ def test_planning_api_limits_conversation_and_skips_to_draft(monkeypatch):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     credential = issue_owner_token()
+    secret = token_urlsafe(48)
+    monkeypatch.setenv("BRIEFREADY_JWT_SECRET", secret)
+    monkeypatch.setattr("briefready.api.auth.engine", lambda: engine)
     with Session(engine) as session, session.begin():
-        project = create_project(session, credential.digest)
+        account = UserRecord(username="planning-fixture", password_hash=PASSWORDS.hash(token_urlsafe()),
+                             role="judge", is_active=True)
+        session.add(account)
+        session.flush()
+        token = issue_access_token(account, secret, 60)
+        project = create_project(session, credential.digest, owner_account_id=account.id)
         source = add_source(session, project.id, "Customers can browse the collection and place orders online.")
         requirement = RequirementRecord(project_id=project.id, text=source.raw_text, status="confirmed",
             origin="explicit_requirement", version=1)
@@ -43,7 +53,7 @@ def test_planning_api_limits_conversation_and_skips_to_draft(monkeypatch):
     monkeypatch.setattr("briefready.model_provider.model_provider_from_env", unavailable)
     client = TestClient(app)
     root = f"/api/projects/{project_id}"
-    headers = {"Authorization": f"Bearer {credential.plaintext}"}
+    headers = {"Authorization": f"Bearer {token}", "X-Project-Token": f"Bearer {credential.plaintext}"}
     preview = client.get(root + "/questions/planning", headers=headers)
     assert preview.status_code == 200
     expected_ids = [rule["id"] for rule in preview.json()["selected"]]

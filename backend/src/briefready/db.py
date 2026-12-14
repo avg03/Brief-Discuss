@@ -6,7 +6,10 @@ from contextlib import contextmanager
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Session
+
+from briefready.workflow_metrics import log_recovery
 
 
 class Base(DeclarativeBase):
@@ -25,12 +28,17 @@ def database_url() -> str:
 
 
 def make_engine() -> Engine:
-    return create_engine(database_url(), pool_pre_ping=True)
+    return create_engine(database_url(), pool_pre_ping=True, pool_timeout=5,
+                         connect_args={"connect_timeout": 5}, hide_parameters=True)
 
 
 @contextmanager
 def session_scope(engine: Engine) -> Iterator[Session]:
     with Session(engine, expire_on_commit=False) as session:
-        with session.begin():
-            yield session
+        try:
+            with session.begin():
+                yield session
+        except SQLAlchemyError:
+            log_recovery("transaction_rollback", code="database_transaction_failed")
+            raise
 

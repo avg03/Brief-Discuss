@@ -97,11 +97,12 @@ def _pdf_lines(markdown: str) -> list[PrintLine]:
     return lines
 
 
-def pdf_content_disposition(markdown: str) -> str:
+def pdf_content_disposition(markdown: str, *, version: int | None = None) -> str:
     title = _pdf_lines(markdown)[0].text
     stem = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]', " ", title)
     stem = " ".join(stem.split())[:100].strip(" .")
-    name = f"{stem} - Project Brief.pdf" if stem and stem != "Project Brief" else "Project Brief.pdf"
+    name = f"{stem} - Project Brief" if stem and stem != "Project Brief" else "Project Brief"
+    name += f" - v{version}.pdf" if version is not None else ".pdf"
     ascii_name = normalize("NFKD", name).encode("ascii", "ignore").decode("ascii").strip(" .-")
     ascii_name = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]', " ", ascii_name)
     return f"""attachment; filename="{ascii_name}"; filename*=UTF-8''{quote(name, safe="")}"""

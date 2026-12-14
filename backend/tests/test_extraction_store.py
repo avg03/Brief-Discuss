@@ -1,33 +1,18 @@
-from types import SimpleNamespace
+import pytest
+from sqlalchemy import create_engine, select
 
+from briefready.db import Base, session_scope
 from briefready.extraction import ExtractionResult, ExtractedItem, ProposedStatus, TextEvidence
 from briefready.extraction_store import apply_extraction
+from briefready.models import EvidenceRecord, ProjectRecord, RequirementRecord
+from briefready.repository import add_source, create_project
+from briefready.scope_events import scope_events_after
 
 
-class StubSession:
-    def __init__(self, project: SimpleNamespace, source: SimpleNamespace) -> None:
-        self.project = project
-        self.source = source
-        self.added: list[object] = []
-        self._scalar_results = iter([project, source, None])
-
-    def scalar(self, _statement: object) -> object:
-        return next(self._scalar_results)
-
-    def add(self, record: object) -> None:
-        self.added.append(record)
-
-    def flush(self) -> None:
-        return None
-
-
-def test_apply_extraction_persists_draft_objective_and_domain() -> None:
-    project_id = SimpleNamespace()
-    source_id = SimpleNamespace()
+def test_extraction_and_scope_event_commit_together() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
     raw_text = "Customers can place orders online."
-    project = SimpleNamespace(version=1, status="draft")
-    source = SimpleNamespace(raw_text=raw_text)
-    session = StubSession(project, source)
     result = ExtractionResult(
         objective="Enable online ordering",
         domain="e-commerce",
@@ -41,10 +26,30 @@ def test_apply_extraction_persists_draft_objective_and_domain() -> None:
         ],
     )
 
-    apply_extraction(
-        session, project_id, source_id, result, expected_project_version=1
-    )
+    with session_scope(engine) as session:
+        project_id = create_project(session, "hashed-owner-token").id
+        source_id = add_source(session, project_id, raw_text).id
 
-    assert project.draft_objective == "Enable online ordering"
-    assert project.draft_domain == "e-commerce"
-    assert project.version == 2
+    with pytest.raises(RuntimeError, match="rollback"):
+        with session_scope(engine) as session:
+            apply_extraction(session, project_id, source_id, result, expected_project_version=1)
+            raise RuntimeError("rollback")
+
+    with session_scope(engine) as session:
+        assert session.get(ProjectRecord, project_id).version == 1
+        assert session.scalar(select(RequirementRecord)) is None
+        assert scope_events_after(session, project_id, 0) == []
+        requirement_id = apply_extraction(session, project_id, source_id, result, expected_project_version=1)[0].id
+
+    with session_scope(engine) as session:
+        project = session.get(ProjectRecord, project_id)
+        assert (project.draft_objective, project.draft_domain, project.version) == (
+            "Enable online ordering", "e-commerce", 2,
+        )
+        event, = scope_events_after(session, project_id, 0)
+        evidence = session.scalar(select(EvidenceRecord))
+        assert event.revision == 2
+        assert event.changes["requirement_versions"] == {str(requirement_id): 1}
+        assert event.changes["evidence_ids"] == [str(evidence.id)]
+        assert event.changes["origin_ids"] == [str(source_id)]
+        assert scope_events_after(session, project_id, event.revision) == []

@@ -64,9 +64,12 @@ class PrimaryQuestion(BaseModel):
     prompt: str | None = None
     decision: str | None = None
     domains: list[str] = Field(default_factory=lambda: ["all"], min_length=1)
+    excludes_domains: list[str] = Field(default_factory=list)
     requires: list[str] = Field(default_factory=list)
     any_capability: list[str] = Field(default_factory=list)
     excludes: list[str] = Field(default_factory=list)
+    requires_modes: list[Literal["product", "service", "hybrid", "general"]] = Field(default_factory=list)
+    excludes_modes: list[Literal["product", "service", "hybrid", "general"]] = Field(default_factory=list)
     prerequisites: list[str] = Field(default_factory=list)
     targets: list[QuestionTarget] = Field(min_length=1)
     priority: float = Field(default=0.8, gt=0, le=1)
@@ -96,14 +99,19 @@ class QuestionBank(BaseModel):
             if not (targets | set(question.prerequisites)) <= slots.keys() or not gates <= CAPABILITIES:
                 raise ValueError(f"Invalid question references for {question.id}")
             incompatible = set(question.excludes)
-            if (not set(question.domains) <= DOMAINS | {"all"} or targets.intersection(question.prerequisites)
+            if (not set(question.domains) <= DOMAINS | {"all"}
+                    or not set(question.excludes_domains) <= DOMAINS
+                    or set(question.excludes_domains) & set(question.domains)
+                    or set(question.requires_modes) & set(question.excludes_modes)
+                    or targets.intersection(question.prerequisites)
                     or incompatible.intersection(question.requires)
                     or (question.any_capability and set(question.any_capability) <= incompatible)
                     or any(slots[target].capabilities and set(slots[target].capabilities) <= incompatible
                            for target in targets)):
                 raise ValueError(f"Unreachable question {question.id}")
-            signature = tuple(frozenset(field) for field in (targets, question.domains, question.requires,
-                              question.any_capability, question.excludes, question.prerequisites))
+            signature = tuple(frozenset(field) for field in (targets, question.domains, question.excludes_domains,
+                              question.requires, question.any_capability, question.excludes,
+                              question.requires_modes, question.excludes_modes, question.prerequisites))
             if signature in applicability:
                 raise ValueError(f"Overlapping question coverage for {question.id}")
             applicability.add(signature)

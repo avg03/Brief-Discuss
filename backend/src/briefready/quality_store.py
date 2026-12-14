@@ -213,6 +213,9 @@ def save_quality_report(
     semantic_review_status: str = "unavailable",
 ) -> QualityRunRecord:
     project = session.scalar(select(ProjectRecord).where(ProjectRecord.id == project_id).with_for_update())
+    from briefready.workflow_execution import assert_stage_lease
+
+    assert_stage_lease(session, project_id)
     if project is None:
         raise NotFoundError("Project not found")
     if project.version != expected_project_version:

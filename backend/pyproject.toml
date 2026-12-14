@@ -21,9 +21,13 @@ dependencies = [
   "httpx==0.29.0",
   "python-dotenv==1.2.4",
   "networkx==3.6.1",
+  "argon2-cffi==25.1.0",
+  "PyJWT==2.15.1",
 ]
 
 [project.optional-dependencies]
+working-memory = ["redis==7.0.1"]
+workflow-compiler = ["spacy==3.8.21", "z3-solver==4.16.0.0"]
 dev = [
   "pytest==9.2.0",
 ]

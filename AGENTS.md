@@ -59,6 +59,10 @@ Proposed major changes must be recorded as **Proposed / Awaiting approval**; mar
 
 Use a **modular monolith**, not microservices. No separate graph database, vector database, fine-tuning, multi-agent framework, or arbitrary model-generated executable UI is part of the approved V1 architecture. API/provider availability and terms must be verified at implementation time.
 
+The builder approved the Round 3 extensions in DEC-128 through DEC-132. They add a PostgreSQL outbox and Redis cache, a typed workflow compiler and bounded simulator, conversational voice, and revision-bound Living Brief proposals and history. Section L of `IMPLEMENTATION_PLAN.md` defines the block order and acceptance gates. DEC-133 records implementation beginning on December 12 as post-window development. Managed speech activation and paid infrastructure retain their separate approval gates.
+
+DEC-176 through DEC-179 record the intelligence and conversational upgrade. Apply migration `0013_intelligence_upgrade` before running the updated backend against PostgreSQL. DEC-182 makes upgraded conversation behavior, quality routing, eligible recommendations, and publication checks standard features with no separate rollout variable.
+
 ## 4. Functional workflow
 
 1. **Ingest** original client text or reviewed voice transcript; preserve unchanged source.
@@ -112,6 +116,7 @@ Allow users to defer answers and export an explicitly incomplete draft. Never bl
 - Validate all model output and UI schemas; never execute generated code or untrusted HTML.
 - Sanitize rich text, enforce project authorization, use unpredictable limited-permission share tokens, rate-limit sensitive actions and avoid logging confidential requests by default.
 - For MVP project ownership, issue an unpredictable owner token at creation, store only its hash server-side, and require it for project reads and writes (DEC-022). Read-only share tokens in B9 are separate, scoped to one reviewed brief snapshot, non-expiring, and owner-revocable (DEC-051). Never embed the owner token in a share link.
+- Invite-only deployment (DEC-197 through DEC-199) requires an active invited account for project and share routes. Private project access requires the account assignment and existing owner token. Reviewed snapshot links require the invited account and the scoped share token. Leave legacy projects unassigned until the operator assigns them individually to the seeded admin.
 - Explain external AI processing and voice/browser limitations; respect licensing for visuals.
 - Require an explicit user action before external sharing or Slack posting. Do not make automated contractual commitments.
 

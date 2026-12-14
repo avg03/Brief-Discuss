@@ -1,0 +1,147 @@
+{
+  "id": "eventcraft",
+  "title": "EventCraft Website",
+  "request": "I run an event management company called EventCraft in Pune. I want a website where customers can explore event packages, request customized quotations, book events and make payments online. My team should manage event schedules, vendor availability and customer requirements. We handle weddings, corporate events and private parties. My budget is ₹1,20,000, and I want to launch within eight weeks.",
+  "conversation": [
+    {
+      "phase": "primary",
+      "question_id": "booking",
+      "prompt": "What can people book, and will they get a confirmed place immediately or send a request first?",
+      "answer": "Customers can book weddings, corporate events and private parties. All bookings should initially be requests. Our team must verify vendor availability, event dates and resource capacity before confirming. The booking is confirmed only after quotation approval and a 30% advance payment."
+    },
+    {
+      "phase": "primary",
+      "question_id": "audience",
+      "prompt": "Who are the main people this website should serve?",
+      "answer": "The website should serve couples planning weddings, corporate event organizers and individuals hosting private parties. Event coordinators should manage bookings and vendor assignments, while managers oversee pricing, payments, resource availability and event schedules."
+    },
+    {
+      "phase": "primary",
+      "question_id": "scope_boundaries",
+      "prompt": "What should be available at launch, and what should happen offline or in a later phase?",
+      "answer": "At launch, we need event package listings, customized enquiry forms, quotation approval, booking requests, milestone payments, event schedules and staff dashboards for managing vendors and bookings.\n\nVenue inspections, vendor negotiations and on-site event coordination will remain offline.\n\nAutomated vendor onboarding, live event tracking and a dedicated mobile app can be introduced in a later phase."
+    },
+    {
+      "phase": "secondary",
+      "decision_id": "booking_capacity",
+      "prompt": "What should happen when a time slot is full?",
+      "answer": "If an event date is fully booked or the required vendors and resources are unavailable, customers should be offered alternative dates. They can also join a waitlist and receive a notification if availability opens up. Managers can approve additional bookings only after verifying sufficient resources and vendor availability. The system must prevent double-booking of vendors and equipment."
+    },
+    {
+      "phase": "secondary",
+      "decision_id": "booking_staff_availability",
+      "prompt": "Who sets and updates each team member’s availability?",
+      "answer": "Team members should be able to update their own availability and request time off. Event coordinators should manage vendor availability and assign team members to events. Managers should approve time-off requests, override assignments when necessary and resolve scheduling conflicts. Availability should update automatically whenever an event booking is confirmed, preventing double-booking of assigned staff and vendors."
+    },
+    {
+      "phase": "secondary",
+      "decision_id": "enquiry_response",
+      "prompt": "Should the visitor receive a confirmation after sending an enquiry?",
+      "answer": "Yes, customers should receive an immediate confirmation via email and WhatsApp with a unique enquiry reference number and a summary of their submitted requirements. Our event coordination team should respond within 24 hours. The confirmation must clearly state that the enquiry has been received but the event booking is not yet confirmed."
+    }
+  ],
+  "supplemental_answers": [
+    {
+      "topic": "enquiry_and_milestones",
+      "answer": "Customers should submit an enquiry with their event type, date, venue, guest count, budget and specific requirements. Our team should prepare a customized quotation. Once the customer approves it, they can pay the 30% advance online, followed by 40% two weeks before the event and the remaining 30% before the event begins."
+    },
+    {
+      "topic": "service_only_confirmation",
+      "answer": "We provide event management services, not physical products. Customers should browse event packages, submit their requirements and receive a customized quotation. After approving the quotation and paying the 30% advance, their booking is confirmed. Our team then coordinates vendors and resources, collects the remaining milestone payments and executes the event on the scheduled date. There is no physical product shipping or delivery involved."
+    }
+  ],
+  "expected_atomic_facts": [
+    {"text": "The website is for EventCraft, an event management company.", "state": "confirmed"},
+    {"text": "The company is based in Pune.", "state": "confirmed"},
+    {"text": "The website should enable customers to explore event packages, request customized quotations, book events and make payments online.", "state": "confirmed"},
+    {"text": "Customers should be able to book weddings, corporate events and private parties.", "state": "confirmed"},
+    {"text": "All bookings must initially be submitted as requests rather than confirmed immediately.", "state": "confirmed"},
+    {"text": "The team must verify vendor availability, event dates and resource capacity before confirming a booking.", "state": "confirmed"},
+    {"text": "A booking is confirmed only after the customer approves the quotation and pays the 30% advance.", "state": "confirmed"},
+    {"text": "The website should serve couples planning weddings, corporate event organizers and individuals hosting private parties.", "state": "confirmed"},
+    {"text": "Event coordinators should manage bookings and vendor assignments.", "state": "confirmed"},
+    {"text": "Managers should oversee pricing, payments, resource availability and event schedules.", "state": "confirmed"},
+    {"text": "The customized enquiry form must collect the event type, date, venue, guest count, budget and specific requirements.", "state": "confirmed"},
+    {"text": "The team must prepare a customized quotation from the customer's enquiry.", "state": "confirmed"},
+    {"text": "Customers must pay 30% online after approving the quotation, 40% two weeks before the event and the remaining 30% before the event begins.", "state": "confirmed"},
+    {"text": "Venue inspections, vendor negotiations and on-site event coordination will remain offline.", "state": "confirmed"},
+    {"text": "Automated vendor onboarding, live event tracking and a dedicated mobile app are deferred to a later phase.", "state": "confirmed"},
+    {"text": "The project budget is ₹1,20,000.", "state": "confirmed"},
+    {"text": "The website should launch within eight weeks.", "state": "confirmed"},
+    {"text": "Customers should be offered alternative dates when an event date is fully booked or required vendors and resources are unavailable.", "state": "confirmed"},
+    {"text": "Customers should be able to join a waitlist and receive a notification if availability opens up.", "state": "confirmed"},
+    {"text": "Managers may approve additional bookings only after verifying sufficient resources and vendor availability.", "state": "confirmed"},
+    {"text": "The system must prevent double-booking of vendors and equipment.", "state": "confirmed"},
+    {"text": "Team members should be able to update their own availability and request time off.", "state": "confirmed"},
+    {"text": "Event coordinators should manage vendor availability and assign team members to events.", "state": "confirmed"},
+    {"text": "Managers should approve time-off requests, override assignments when necessary and resolve scheduling conflicts.", "state": "confirmed"},
+    {"text": "Availability should update automatically whenever an event booking is confirmed, preventing double-booking of assigned staff and vendors.", "state": "confirmed"},
+    {"text": "Customers should receive an immediate confirmation via email and WhatsApp with a unique enquiry reference number and a summary of their submitted requirements.", "state": "confirmed"},
+    {"text": "The event coordination team should respond within 24 hours.", "state": "confirmed"},
+    {"text": "The confirmation must clearly state that the enquiry has been received but the event booking is not yet confirmed.", "state": "confirmed"}
+  ],
+  "critical_brief_facts": [
+    "EventCraft",
+    "Pune",
+    "₹1,20,000",
+    "eight weeks",
+    "30% online after approving the quotation",
+    "40% two weeks before the event",
+    "remaining 30% before the event begins",
+    "confirmed only after",
+    "30% advance",
+    "prevent double-booking of vendors and equipment",
+    "preventing double-booking of assigned staff and vendors",
+    "waitlist",
+    "alternative dates",
+    "email and WhatsApp",
+    "within 24 hours"
+  ],
+  "prohibited_claims": [
+    "Conditional preference",
+    "Yes, customers",
+    "physical product shipping is required"
+  ],
+  "prohibited_questions": [
+    "primary_slot:order_journey",
+    "primary_slot:order_handoff",
+    "primary_slot:fulfilment",
+    "primary_slot:inventory"
+  ],
+  "expected_decisions": {
+    "business_name": "resolved",
+    "project_goal": "resolved",
+    "target_audience": "resolved",
+    "budget": "resolved",
+    "timeline": "resolved",
+    "scope_exclusions": "resolved",
+    "booking_capacity": "resolved",
+    "booking_staff_availability": "resolved",
+    "enquiry_response": "resolved"
+  },
+  "expected_outstanding_decision_ids": [
+    "payment_method",
+    "form_recipient"
+  ],
+  "expected_validation_status": "unvalidated_draft",
+  "expected_section_placements": [
+    {"phrase": "EventCraft", "section": "Business Overview"},
+    {"phrase": "Pune", "section": "Business Overview"},
+    {"phrase": "couples planning weddings", "section": "Audience and User Experience"},
+    {"phrase": "Event package listings must be available at launch", "section": "Project Scope"},
+    {"phrase": "30% online after approving the quotation", "section": "Core Functionality"},
+    {"phrase": "40% two weeks before the event", "section": "Core Functionality"},
+    {"phrase": "double-booking of vendors and equipment", "section": "Core Functionality"},
+    {"phrase": "waitlist", "section": "Core Functionality"},
+    {"phrase": "alternative dates", "section": "Core Functionality"},
+    {"phrase": "unique enquiry reference number", "section": "Core Functionality"},
+    {"phrase": "24 hours", "section": "Operational Constraints"},
+    {"phrase": "₹1,20,000", "section": "Budget and Timeline"},
+    {"phrase": "eight weeks", "section": "Budget and Timeline"},
+    {"phrase": "Automated vendor onboarding", "section": "Future Enhancements"},
+    {"phrase": "Venue inspections", "section": "Scope Exclusions"}
+  ],
+  "expected_future_facts": [
+    "Automated vendor onboarding, live event tracking and a dedicated mobile app"
+  ]
+}

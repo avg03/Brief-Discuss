@@ -12,8 +12,8 @@ RUN apt-get update \
 COPY pyproject.toml alembic.ini ./
 COPY src ./src
 COPY migrations ./migrations
-RUN python -m pip install . && python -m weasyprint --info
+RUN python -m pip install '.[working-memory]' && python -m weasyprint --info
 
 USER briefready
 EXPOSE 10000
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn briefready.main:app --host 0.0.0.0 --port \"${PORT:-10000}\""]
+CMD ["sh", "-c", "alembic upgrade head && python -m briefready.accounts seed --if-configured && exec uvicorn briefready.main:app --host 0.0.0.0 --port \"${PORT:-10000}\" --timeout-graceful-shutdown 25"]

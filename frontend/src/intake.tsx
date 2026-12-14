@@ -1,30 +1,91 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { stopAudio } from "./audio";
 import { Icon, Notice } from "./components";
 import type { Access } from "./api";
 import { useDictation } from "./dictation";
+import { VoiceStage } from "./voice-stage";
+import { CapturedDetailsReview } from "./captured-details-review";
+import { applyCapturedDetails } from "./captured-details";
 
 const example = "I need a modern clothing store website where customers can browse our collection and place orders online. We will supply the product photos and descriptions.";
 
-export function Intake({ busy, create, open }: { busy: boolean; create: (source: string) => void; open: (access: Access) => void }) {
+export function Intake({ busy, create, open, voiceFirst = false }: {
+  busy: boolean; create: (source: string, recognized?: string) => void; open: (access: Access) => void; voiceFirst?: boolean;
+}) {
   const [source, setSource] = useState("");
+  const [typing, setTyping] = useState(false);
   const [project, setProject] = useState("");
   const [token, setToken] = useState("");
   const [fileMessage, setFileMessage] = useState("");
-  const { listening, message: voiceMessage, supported, toggle } = useDictation(setSource, 30000);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const intakeForm = useRef<HTMLFormElement>(null);
+  const { listening, message: voiceMessage, supported, toggle, interim, level, recognized, clearRecognized } =
+    useDictation(setSource, 30000, voiceFirst);
+  const showInput = !voiceFirst || typing;
+
+  function clearAndSpeakAgain() {
+    setSource("");
+    clearRecognized();
+    setTyping(false);
+    toggle();
+    requestAnimationFrame(() => intakeForm.current?.querySelector<HTMLButtonElement>(".voice-mic")?.focus());
+  }
+
+  function openEditor() {
+    setTyping(true);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+
+  function typeInstead() {
+    if (listening) stopAudio();
+    setSource("");
+    clearRecognized();
+    openEditor();
+  }
+
   return <div className="stack">
-      <form className="card intake-card stack elevated" onSubmit={event => { event.preventDefault(); if (!busy && !listening && source.trim()) create(source); }}>
-        <div className="actions spread"><label htmlFor="source">Project description</label>{listening && <span role="status" className="badge confirmed">Listening…</span>}</div>
+      <form ref={intakeForm} className="card intake-card stack elevated" onSubmit={event => {
+        event.preventDefault();
+        if (!busy && !listening && source.trim()) {
+          const reviewed = recognized ? applyCapturedDetails(source, "", new FormData(event.currentTarget)) : source;
+          create(reviewed, recognized || undefined);
+        }
+      }}>
+        {voiceFirst && <VoiceStage state={listening ? "listening" : recognized ? "review" : "ready"}
+          level={level} supported={supported} disabled={busy} toggle={toggle} typeInstead={typeInstead}/>}
+        {showInput && <div className="actions spread"><label htmlFor="source">Project description</label>{listening && !voiceFirst && <span role="status" className="badge confirmed">Listening…</span>}</div>}
         <div className="stack compact">
-          <textarea id="source" aria-describedby="source-hint" rows={4} placeholder="I need an online store for my clothing brand." value={source} onChange={event => setSource(event.target.value)} maxLength={30000} required disabled={busy}/>
-          <div className="actions spread"><p id="source-hint" className="muted small">Include who it’s for and what it needs to do.</p><button type="button" className="quiet" disabled={busy || listening} onClick={() => setSource(example)}>Use example</button></div>
+          {showInput ? <textarea ref={input} id="source" aria-describedby="source-hint" rows={4} placeholder="I need an online store for my clothing brand." value={source} onChange={event => setSource(event.target.value)} maxLength={30000} required disabled={busy}/>
+            : (source || interim) && <div className="stack compact">
+              <p className="small muted">Transcript</p>
+              <p className="preserve voice-transcript" aria-live="polite">{source}</p>
+            </div>}
+          {interim && <p className="voice-interim preserve">{interim}</p>}
+          <div className="actions spread"><p id="source-hint" className="muted small">{recognized
+            ? "Check the budget, percentages, deadlines and payment details in your transcript."
+            : "Include who it’s for and what it needs to do."}</p>
+            <div className="actions">
+              {voiceFirst && !showInput && source.trim() &&
+                <button type="button" className="quiet" disabled={busy || listening} onClick={openEditor}>Edit text</button>}
+              {voiceFirst && supported && source.trim() &&
+                <button type="button" className="quiet" disabled={busy || listening} onClick={clearAndSpeakAgain}>Clear and speak again</button>}
+              <button type="button" className="quiet" disabled={busy || listening} onClick={() => {
+                clearRecognized();
+                setSource(example);
+              }}>Use example</button>
+            </div>
+          </div>
         </div>
+        {recognized && !listening && <CapturedDetailsReview text={source} disabled={busy}/>}
         <Notice message={voiceMessage}/>
         <p id="intake-ai-disclosure" className="muted small">Starting a brief sends your description and relevant answers to the configured AI provider.</p>
         <div className="actions spread divided">
-          <button type="button" disabled={busy} onClick={toggle} aria-pressed={listening}><Icon name="mic" size={18}/>{listening ? "Stop recording" : "Dictate"}</button>
+          {!voiceFirst && <button type="button" disabled={busy} onClick={toggle} aria-pressed={listening}><Icon name="mic" size={18}/>{listening ? "Stop recording" : "Dictate"}</button>}
           <button className="primary" aria-describedby="intake-ai-disclosure" disabled={busy || !source.trim() || listening}>Start brief <Icon name="arrow" size={18}/></button>
         </div>
-        {supported && <p className="muted small">Your browser may send audio to its speech service. You can edit the transcript before starting.</p>}
+        {supported && <p className="muted small">Your browser may send audio to its speech service.{voiceFirst
+          ? " Choose Edit text to revise your transcript or Type instead to start a blank draft."
+          : " You can edit the transcript before starting."}</p>}
       </form>
       <details id="open-project" className="card access-card"><summary><Icon name="folder" size={17}/> Reopen a project</summary>
         <form className="stack compact" onSubmit={event => { event.preventDefault(); open({ project_id: project.trim(), owner_token: token.trim() }); }}>

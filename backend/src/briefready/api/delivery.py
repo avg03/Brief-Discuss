@@ -13,6 +13,7 @@ from briefready.models import SlackDeliveryRecord
 from briefready.repository import ConflictError, NotFoundError
 from briefready.security import ProjectAccessDenied, require_project_owner
 from briefready.slack_delivery import post_to_slack, public_app_origin, reserve_delivery, webhook_url
+from briefready.workflow_metrics import logger
 
 router = APIRouter(prefix="/api/projects/{project_id}/delivery", tags=["delivery"])
 
@@ -40,7 +41,7 @@ class SlackSendResponse(BaseModel):
 def send_slack_draft(
     project_id: UUID,
     request: SlackSendRequest,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> SlackSendResponse:
     token = owner_token(authorization)
     try:
@@ -67,6 +68,8 @@ def send_slack_draft(
         if message is None:
             return SlackSendResponse(delivery_id=delivery_id, state=existing_state)
         state = post_to_slack(url, message)
+        if state != "sent":
+            logger.info("slack_delivery_failed project_id=%s execution_id=%s code=%s", project_id, delivery_id, state)
         with session_scope(engine()) as session:
             row = session.get(SlackDeliveryRecord, delivery_id)
             if row is not None and row.state == "pending":

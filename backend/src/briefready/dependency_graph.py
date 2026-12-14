@@ -120,6 +120,9 @@ def load_dependency_graph(version: Literal[2, 3, 4] = 4) -> GraphDefinition:
         baseline["edges"].extend(additions["edges"])
         checkout = next(node for node in baseline["nodes"] if node["id"] == "checkout")
         checkout["aliases"].extend(additions["checkout_aliases"])
+        for node_id, aliases in additions.get("additional_aliases", {}).items():
+            node = next(node for node in baseline["nodes"] if node["id"] == node_id)
+            node["aliases"].extend(aliases)
         return GraphDefinition.model_validate(baseline)
     return _parse_graph(payload)
 

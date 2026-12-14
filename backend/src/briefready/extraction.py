@@ -37,7 +37,11 @@ class DecisionAspect(BaseModel):
 
 class FactAttributes(BaseModel):
     fact_key: str = Field(default="", max_length=120)
-    kind: Literal["requirement", "metadata", "objective", "policy", "constraint", "preference", "exclusion"] = "requirement"
+    kind: Literal[
+        "requirement", "metadata", "objective", "policy", "constraint", "preference", "exclusion", "future_enhancement"
+    ] = "requirement"
+    phase: Literal["launch", "future", "unspecified"] = "unspecified"
+    modality: Literal["mandatory", "optional", "conditional_mandatory", "unspecified"] = "unspecified"
     value: str | None = Field(default=None, max_length=500)
     qualifier: str | None = Field(default=None, max_length=500)
     conditional: bool = False
@@ -157,9 +161,17 @@ what the client said, not what you assume they meant.
 - Return atomic requirements and relevant unresolved business or scope decisions
   in the items list. Each item must be independently understandable and clarifiable.
   Write each item's text in plain language. Put catalog IDs only in decision_ids.
-- Supply a stable semantic fact_key, kind, value and qualifier where meaningful.
-  Preserve approximate amounts and relative launch constraints. Mark conditional
-  preferences as conditional, and retain all members of a single multi-value choice.
+- Supply a stable semantic fact_key, kind, phase, modality, value and qualifier where meaningful.
+  Keep modality, conditional applicability, and implementation phase separate.
+  Distinguish mandatory requirements (modality="mandatory"), optional preferences (kind="preference", modality="optional"),
+  mandatory conditional requirements (modality="conditional_mandatory", conditional=false), future-phase functionality
+  (kind="future_enhancement", phase="future", conditional=false), and explicit scope exclusions (kind="exclusion").
+  Do not classify a deferred or later-phase feature as a conditional preference.
+  Preserve approximate amounts and relative launch constraints. Mark tentative optional preferences as conditional,
+  and retain all members of a single multi-value choice. A mandatory rule may have an operating condition; keep that
+  condition in the rule's text or qualifier and keep conditional false when the client commits to the rule.
+  For example, required confirmation based on staff availability or capacity is a mandatory conditional requirement.
+  Use phase="launch" for deliverables explicitly requested for initial launch.
   Set correction only for an explicit correction in the message.
 - Save business type, location, team size, existing assets and business objectives as
   separate evidence-backed facts when stated, including when the objective is also
@@ -268,6 +280,20 @@ def extract_requirements(raw_text: str, provider: StructuredProvider, *,
     ]
     discarded_links = sum(len(old.decision_ids) - len(new.decision_ids)
                           for old, new in zip(proposal.items, candidates, strict=True))
+    from briefready.answer_facts import reviewable_policy_facts
+
+    for message in conversation or [{"id": None, "text": raw_text}]:
+        for fact in reviewable_policy_facts(message["text"]):
+            quote = message["text"][fact.start:fact.end]
+            wording = fact.text.casefold().strip().rstrip(".")
+            if len(candidates) >= 100 or any(
+                item.text.casefold().strip().rstrip(".") == wording
+                or item.fact_key == fact.key and item.quote == quote for item in candidates
+            ):
+                continue
+            candidates.append(ProposedItem(text=fact.text, quote=quote, message_id=message["id"],
+                status=ProposedStatus.CONFIRMED, kind="policy", fact_key=fact.key,
+                decision_ids=valid_decision_ids(list(fact.decisions), known_ids)))
     literal_links: dict[int, str] = {}
     for detail in ([] if conversation else labeled_details(raw_text)):
         match = next((index for index, item in enumerate(candidates)
@@ -311,7 +337,7 @@ def extract_requirements(raw_text: str, provider: StructuredProvider, *,
                     if node.kind == "capability"} if conversation else {}
 
     def approved_capabilities(ids: list[str], item: ProposedItem) -> list[str]:
-        if item.conditional:
+        if item.conditional and item.kind == "preference":
             return []
         return list(dict.fromkeys(value for value in ids if value.removeprefix("exclude:") in capabilities
                                   and value.startswith("exclude:") == (item.kind == "exclusion")))
@@ -357,8 +383,10 @@ def extract_requirements(raw_text: str, provider: StructuredProvider, *,
         )
         if conversation:
             review_prompt += ("\nInspect each ordered message for omissions and contradictions. Check each material "
-                              "objective, payment step, prerequisite and accepted update against its source clause and "
-                              "recover absent supported facts individually. A summary field does not cover an omitted fact. Questions provide context "
+                              "objective, payment step, prerequisite and accepted update against its source clause. Review "
+                              "delivery coverage, delivery fees, pickup eligibility and location, enquiry capture and routing, "
+                              "quotation approval, and cancellation terms as separate decisions. Recover omitted supported "
+                              "facts individually. A summary field does not cover an omitted fact. Questions provide context "
                               "only. Include each inspected client message ID exactly once in reviewed_message_ids, including "
                               "messages that add no new facts. Supply message_id for additions and replacement_message_id "
                               "for changed quotes. Respect explicit corrections and conditional wording.")
@@ -420,7 +448,7 @@ def extract_requirements(raw_text: str, provider: StructuredProvider, *,
                 resolved_ids = approved
                 if not item.conditional:
                     reviewed_aspects = approved_aspects(verdict.reviewed_aspects, item.decision_ids)
-                    reviewed_capabilities = approved_capabilities(verdict.reviewed_capabilities, item)
+                reviewed_capabilities = approved_capabilities(verdict.reviewed_capabilities, item)
                 literal = literal_links.get(index)
                 if literal is not None and literal in eligible and literal not in resolved_ids:
                     resolved_ids = [*resolved_ids, literal]
@@ -450,7 +478,8 @@ def extract_requirements(raw_text: str, provider: StructuredProvider, *,
         attributes = item.model_dump(include=set(FactAttributes.model_fields) - {"reviewed_aspects", "reviewed_capabilities"})
         items.append(ExtractedItem(**attributes,
             reviewed_aspects=approved_aspects(item.reviewed_aspects, links) if confirmed else [],
-            reviewed_capabilities=approved_capabilities(item.reviewed_capabilities, item) if confirmed else [],
+            reviewed_capabilities=approved_capabilities(item.reviewed_capabilities, item)
+            if item.status == ProposedStatus.CONFIRMED else [],
             text=item.text, status=item.status, evidence=TextEvidence(start=start, end=start + len(item.quote), quote=item.quote),
             support_note="Recovered by independent source review", decision_ids=links,
             resolved_decision_ids=[link for link in links if link not in aspect_catalog]

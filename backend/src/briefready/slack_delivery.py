@@ -1,7 +1,7 @@
 """Explicit, owner-triggered Slack draft delivery."""
 
 import os
-from datetime import timedelta
+from datetime import timedelta, timezone
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -19,6 +19,7 @@ from briefready.models import (
 from briefready.repository import ConflictError, NotFoundError
 from briefready.simulation_store import confirmed_features
 from briefready.share_store import ShareAccessDenied, require_share_access
+from briefready.workflow_metrics import logger
 
 
 def webhook_url() -> str:
@@ -82,9 +83,20 @@ def reserve_delivery(
     if existing is not None:
         if existing.project_version != expected_project_version or existing.share_id != share_id:
             raise ConflictError("Delivery key was used for another request")
+        if existing.state == "pending" and existing.created_at.replace(tzinfo=timezone.utc) <= now_utc() - timedelta(seconds=30):
+            existing.state = "unknown"
         return existing, None
     if project.version != expected_project_version:
         raise ConflictError("Project version changed; refresh before sharing")
+    prior_send = session.scalar(select(SlackDeliveryRecord.id).where(
+        SlackDeliveryRecord.project_id == project_id,
+        SlackDeliveryRecord.project_version == expected_project_version,
+        SlackDeliveryRecord.share_id == share_id,
+        SlackDeliveryRecord.state.in_(("sent", "pending", "unknown")),
+    ).limit(1))
+    if prior_send is not None:
+        logger.info("slack_duplicate_prevented project_id=%s execution_id=%s", project_id, prior_send)
+        raise ConflictError("This version was already sent or may have been delivered. Check Slack before sending again.")
     recent = session.scalar(
         select(SlackDeliveryRecord.id)
         .where(
@@ -120,10 +132,20 @@ def reserve_delivery(
 
 
 def post_to_slack(url: str, message: str) -> str:
-    """Return sent, failed, or unknown. Do not expose webhook details."""
+    """Keep ambiguous transport outcomes separate from definite rejections."""
     try:
         with httpx.Client(timeout=5.0, follow_redirects=False) as client:
             response = client.post(url, json={"text": message, "mrkdwn": False})
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+        return "retryable"
     except httpx.RequestError:
         return "unknown"  # A timeout may occur after Slack receives the message.
-    return "sent" if response.status_code == 200 else "failed"
+    if response.status_code == 200:
+        return "sent"
+    if response.status_code == 429:
+        return "retryable"
+    if response.status_code in {401, 403, 404, 410}:
+        return "authorization_failed"
+    if response.status_code >= 500 or response.status_code == 408:
+        return "unknown"
+    return "failed"

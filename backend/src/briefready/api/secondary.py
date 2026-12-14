@@ -33,7 +33,7 @@ class StopResponse(BaseModel):
 def plan_secondary(
     project_id: UUID,
     request: SecondaryActionRequest,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> list[QuestionResponse]:
     token = owner_token(authorization)
     try:
@@ -63,7 +63,7 @@ def plan_secondary(
 def stop_secondary_questions(
     project_id: UUID,
     request: SecondaryActionRequest,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, alias="X-Project-Token"),
 ) -> StopResponse:
     token = owner_token(authorization)
     try:

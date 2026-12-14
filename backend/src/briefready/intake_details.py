@@ -24,6 +24,9 @@ _LABELS = {
     "site languages": "site_languages",
     "budget": "budget",
     "launch date": "timeline",
+    "timeline": "timeline",
+    "launch timeline": "timeline",
+    "target launch": "timeline",
 }
 _FIELD = re.compile(
     r"(?:^|(?<=;))[ \t]*(?:[-*][ \t]+)?(?P<label>" + "|".join(_LABELS)
@@ -58,10 +61,18 @@ def labeled_details(source: str) -> list[LabeledDetail]:
         values[rule_id].add(key)
         ambiguous = bool(_UNCERTAIN.search(value)) or key in {"n/a", "none", "not provided"}
         if rule_id == "budget":
-            amount = re.search(r"(?:[$€£₹]|\b(?:USD|EUR|GBP|INR|CAD|AUD)\b)", value, re.I) and re.search(r"\d", value)
+            amount = re.search(
+                r"(?:[$€£₹]|\b(?:USD|EUR|GBP|INR|CAD|AUD|RS\.?|RUPEES?|DOLLARS?|EUROS?|POUNDS?)\b)",
+                value, re.I,
+            ) and re.search(r"\d", value)
             ambiguous |= not (amount or key in {"no fixed budget", "no spending limit"})
         if rule_id == "timeline":
-            ambiguous |= not bool(re.search(r"\d|\b(?:before|by|ahead of|after)\s+\w+", value, re.I))
+            from briefready.numeric_normalization import WRITTEN_NUMBER_PATTERN
+
+            ambiguous |= not bool(re.search(
+                rf"\d|\b(?:before|by|ahead of|after)\s+\w+|\b{WRITTEN_NUMBER_PATTERN}\s+(?:days?|weeks?|months?|years?)\b",
+                value, re.I,
+            ))
         if rule_id == "client_contact":
             # Only labels explicitly about the brief qualify. A website contact stays separate.
             ambiguous |= not bool(re.search(r"@|\d{3}|(?:prefer|do) not (?:to )?include|leave unlisted", value, re.I))

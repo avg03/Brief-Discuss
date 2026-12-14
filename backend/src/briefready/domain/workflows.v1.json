@@ -1,0 +1,917 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "id": "quotation",
+      "version": 1,
+      "initial": "requested",
+      "terminal": [
+        "approved",
+        "rejected",
+        "expired"
+      ],
+      "actors": [
+        "client",
+        "staff"
+      ],
+      "fields": [
+        {
+          "id": "quotation.approval_required",
+          "source": "policy",
+          "value_type": "boolean",
+          "unit": null
+        },
+        {
+          "id": "quotation.quote_ready",
+          "source": "runtime",
+          "value_type": "boolean",
+          "unit": null
+        },
+        {
+          "id": "quotation.inspection_fee_refundable_on_decline",
+          "source": "policy",
+          "value_type": "boolean",
+          "description": "Whether the inspection fee is refunded when the customer declines the quotation."
+        },
+        {
+          "id": "quotation.inspection_fee_credited_on_approval",
+          "source": "policy",
+          "value_type": "boolean",
+          "description": "Whether the inspection fee is deducted from the total repair cost when the quotation is approved."
+        },
+        {
+          "id": "quotation.balance_payment_link_on_approval",
+          "source": "policy",
+          "value_type": "boolean",
+          "description": "Whether quotation approval requires an online payment link for the remaining repair balance."
+        }
+      ],
+      "scenarios": [
+        "approve_quote",
+        "timeout",
+        "modification_after_approval"
+      ],
+      "prerequisites": [],
+      "transitions": [
+        {
+          "from_state": "requested",
+          "to_state": "issued",
+          "actor": "staff",
+          "event": "issue_quote",
+          "guards": {},
+          "effects": {
+            "quotation.quote_ready": true
+          }
+        },
+        {
+          "from_state": "issued",
+          "to_state": "approved",
+          "actor": "client",
+          "event": "approve_quote",
+          "guards": {
+            "quotation.quote_ready": true
+          },
+          "effects": {}
+        },
+        {
+          "from_state": "issued",
+          "to_state": "rejected",
+          "actor": "client",
+          "event": "reject_quote",
+          "guards": {},
+          "effects": {}
+        },
+        {
+          "from_state": "issued",
+          "to_state": "expired",
+          "actor": "staff",
+          "event": "expire_quote",
+          "guards": {},
+          "effects": {}
+        }
+      ]
+    },
+    {
+      "id": "payment_refund",
+      "version": 1,
+      "initial": "unpaid",
+      "terminal": [
+        "refunded",
+        "failed",
+        "closed"
+      ],
+      "actors": [
+        "customer",
+        "staff",
+        "processor"
+      ],
+      "fields": [
+        {
+          "id": "payment_refund.refund_allowed",
+          "source": "policy",
+          "value_type": "boolean",
+          "unit": null
+        },
+        {
+          "id": "payment_refund.amount_due",
+          "source": "runtime",
+          "value_type": "number",
+          "unit": "currency"
+        },
+        {
+          "id": "payment_refund.amount_received",
+          "source": "runtime",
+          "value_type": "number",
+          "unit": "currency"
+        }
+      ],
+      "scenarios": [
+        "refund_after_payment",
+        "payment_failure",
+        "partial_completion"
+      ],
+      "prerequisites": [],
+      "transitions": [
+        {
+          "from_state": "unpaid",
+          "to_state": "paid",
+          "actor": "processor",
+          "event": "capture_payment",
+          "guards": {},
+          "effects": {}
+        },
+        {
+          "from_state": "unpaid",
+          "to_state": "failed",
+          "actor": "processor",
+          "event": "fail_payment",
+          "guards": {},
+          "effects": {}
+        },
+        {
+          "from_state": "paid",
+          "to_state": "refunded",
+          "actor": "staff",
+          "event": "issue_refund",
+          "guards": {
+            "payment_refund.refund_allowed": true
+          },
+          "effects": {}
+        },
+        {
+          "from_state": "paid",
+          "to_state": "closed",
+          "actor": "staff",
+          "event": "close_payment",
+          "guards": {},
+          "effects": {}
+        }
+      ]
+    },
+    {
+      "id": "appointment_booking",
+      "version": 1,
+      "initial": "requested",
+      "terminal": [
+        "canceled",
+        "completed",
+        "unavailable"
+      ],
+      "actors": [
+        "customer",
+        "staff"
+      ],
+      "fields": [
+        {
+          "id": "appointment_booking.capacity",
+          "source": "policy",
+          "value_type": "integer",
+          "unit": "bookings",
+          "description": "Maximum number of simultaneous active appointments permitted within one time slot. Numeric per-slot booking limits constrain this policy field."
+        },
+        {
+          "id": "appointment_booking.shared_service_capacity",
+          "source": "policy",
+          "value_type": "integer",
+          "unit": "assignments",
+          "description": "Total simultaneous staff assignments per time slot across the explicitly shared appointment and delivery pool. Use only combined capacity evidence, not appointment-only limits."
+        },
+        {
+          "id": "appointment_booking.slot_available",
+          "source": "runtime",
+          "value_type": "boolean",
+          "unit": null
+        },
+        {
+          "id": "appointment_booking.prevent_scheduling_conflicts",
+          "source": "policy",
+          "value_type": "boolean",
+          "description": "Whether conflicting appointment allocations must be prevented."
+        },
+        {
+          "id": "appointment_booking.offer_alternatives_if_unstaffed",
+          "source": "policy",
+          "value_type": "boolean",
+          "description": "Whether to offer alternative slots when a qualified mechanic is unavailable."
+        },
+        {
+          "id": "appointment_booking.allow_qualified_reassignment",
+          "source": "policy",
+          "value_type": "boolean",
+          "description": "Whether reassignment to another qualified mechanic is allowed when the assigned mechanic becomes unavailable."
+        },
+        {
+          "id": "appointment_booking.require_customer_approval_to_reschedule",
+          "source": "policy",
+          "value_type": "boolean",
+          "description": "Whether rescheduling requires the customer's prior approval."
+        }
+      ],
+      "scenarios": [
+        "concurrent_booking",
+        "resource_unavailable",
+        "cancellation",
+        "unauthorized_action"
+      ],
+      "prerequisites": [],
+      "transitions": [
+        {
+          "from_state": "requested",
+          "to_state": "reserved",
+          "actor": "customer",
+          "event": "reserve_slot",
+          "guards": {
+            "appointment_booking.slot_available": true
+          },
+          "effects": {}
+        },
+        {
+          "from_state": "requested",
+          "to_state": "unavailable",
+          "actor": "staff",
+          "event": "decline_full_slot",
+          "guards": {
+            "appointment_booking.slot_available": false
+          },
+          "effects": {}
+        },
+        {
+          "from_state": "reserved",
+          "to_state": "canceled",
+          "actor": "customer",
+          "event": "cancel_booking",
+          "guards": {},
+          "effects": {}
+        },
+        {
+          "from_state": "reserved",
+          "to_state": "completed",
+          "actor": "staff",
+          "event": "complete_booking",
+          "guards": {},
+          "effects": {}
+        }
+      ]
+    },
+    {
+      "id": "checkout",
+      "version": 1,
+      "initial": "cart",
+      "terminal": [
+        "submitted",
+        "abandoned"
+      ],
+      "actors": [
+        "customer",
+        "system"
+      ],
+      "fields": [
+        {
+          "id": "checkout.payment_method",
+          "source": "policy",
+          "value_type": "text",
+          "unit": null
+        },
+        {
+          "id": "checkout.stock_reserved",
+          "source": "runtime",
+          "value_type": "boolean",
+          "unit": null
+        },
+        {
+          "id": "checkout.payment_accepted",
+          "source": "runtime",
+          "value_type": "boolean",
+          "unit": null
+        }
+      ],
+      "scenarios": [
+        "submit_order",
+        "timeout",
+        "payment_failure",
+        "modification_after_approval"
+      ],
+      "prerequisites": [
+        "inventory"
+      ],
+      "transitions": [
+        {
+          "from_state": "cart",
+          "to_state": "review",
+          "actor": "customer",
+          "event": "review_cart",
+          "guards": {},
+          "effects": {}
+        },
+        {
+          "from_state": "review",
+          "to_state": "submitted",
+          "actor": "customer",
+          "event": "submit_order",
+          "guards": {
+            "checkout.stock_reserved": true,
+            "checkout.payment_accepted": true
+          },
+          "effects": {}
+        },
+        {
+          "from_state": "review",
+          "to_state": "abandoned",
+          "actor": "system",
+          "event": "expire_checkout",
+          "guards": {},
+          "effects": {}
+        }
+      ]
+    },
+    {
+      "id": "inventory",
+      "version": 1,
+      "initial": "available",
+      "terminal": [
+        "allocated",
+        "unavailable",
+        "released"
+      ],
+      "actors": [
+        "system",
+        "staff"
+      ],
+      "fields": [
+        {
+          "id": "inventory.record_owner",
+          "source": "policy",
+          "value_type": "text",
+          "unit": null
+        },
+        {
+          "id": "inventory.stock_count",
+          "source": "runtime",
+          "value_type": "integer",
+          "unit": "items"
+        },
+        {
+          "id": "inventory.stock_available",
+          "source": "runtime",
+          "value_type": "boolean",
+          "unit": null
+        }
+      ],
+      "scenarios": [
+        "stock_unavailable",
+        "concurrent_request",
+        "partial_completion",
+        "unauthorized_action"
+      ],
+      "prerequisites": [],
+      "transitions": [
+        {
+          "from_state": "available",
+          "to_state": "reserved",
+          "actor": "system",
+          "event": "reserve_stock",
+          "guards": {
+            "inventory.stock_available": true
+          },
+          "effects": {}
+        },
+        {
+          "from_state": "available",
+          "to_state": "unavailable",
+          "actor": "system",
+          "event": "reject_reservation",
+          "guards": {
+            "inventory.stock_available": false
+          },
+          "effects": {}
+        },
+        {
+          "from_state": "reserved",
+          "to_state": "allocated",
+          "actor": "staff",
+          "event": "allocate_stock",
+          "guards": {},
+          "effects": {}
+        },
+        {
+          "from_state": "reserved",
+          "to_state": "released",
+          "actor": "staff",
+          "event": "release_stock",
+          "guards": {},
+          "effects": {}
+        }
+      ]
+    },
+    {
+      "id": "delivery",
+      "version": 1,
+      "initial": "pending",
+      "terminal": [
+        "delivered",
+        "returned",
+        "rejected"
+      ],
+      "actors": [
+        "staff",
+        "carrier"
+      ],
+      "fields": [
+        {
+          "id": "delivery.service_area",
+          "source": "policy",
+          "value_type": "text",
+          "unit": null
+        },
+        {
+          "id": "delivery.shares_booking_capacity",
+          "source": "policy",
+          "value_type": "boolean",
+          "unit": null,
+          "description": "Whether delivery and appointment booking draw from the same staff pool within a time slot. Requires an explicit shared or separate staffing statement."
+        },
+        {
+          "id": "delivery.address_eligible",
+          "source": "runtime",
+          "value_type": "boolean",
+          "unit": null
+        },
+        {
+          "id": "delivery.require_driver_availability_to_confirm",
+          "source": "policy",
+          "value_type": "boolean",
+          "description": "Whether availability of a driver is required to confirm a pickup or drop-off booking."
+        }
+      ],
+      "scenarios": [
+        "address_outside_area",
+        "resource_unavailable",
+        "partial_completion"
+      ],
+      "prerequisites": [
+        "checkout"
+      ],
+      "transitions": [
+        {
+          "from_state": "pending",
+          "to_state": "scheduled",
+          "actor": "staff",
+          "event": "schedule_delivery",
+          "guards": {
+            "delivery.address_eligible": true
+          },
+          "effects": {}
+        },
+        {
+          "from_state": "pending",
+          "to_state": "rejected",
+          "actor": "staff",
+          "event": "reject_address",
+          "guards": {
+            "delivery.address_eligible": false
+          },
+          "effects": {}
+        },
+        {
+          "from_state": "scheduled",
+          "to_state": "delivered",
+          "actor": "carrier",
+          "event": "confirm_delivery",
+          "guards": {},
+          "effects": {}
+        },
+        {
+          "from_state": "scheduled",
+          "to_state": "returned",
+          "actor": "carrier",
+          "event": "return_to_sender",
+          "guards": {},
+          "effects": {}
+        }
+      ]
+    },
+    {
+      "id": "subscription",
+      "version": 1,
+      "initial": "pending",
+      "terminal": [
+        "canceled",
+        "expired"
+      ],
+      "actors": [
+        "customer",
+        "processor",
+        "system"
+      ],
+      "fields": [
+        {
+          "id": "subscription.auto_renew",
+          "source": "policy",
+          "value_type": "boolean",
+          "unit": null
+        },
+        {
+          "id": "subscription.pause_allowed",
+          "source": "policy",
+          "value_type": "boolean",
+          "unit": null
+        },
+        {
+          "id": "subscription.charge_succeeded",
+          "source": "runtime",
+          "value_type": "boolean",
+          "unit": null
+        }
+      ],
+      "scenarios": [
+        "payment_activation",
+        "automatic_renewal",
+        "manual_renewal",
+        "renewal_success",
+        "renewal_payment_failure",
+        "pause_plan",
+        "resume_plan",
+        "cancellation"
+      ],
+      "prerequisites": [
+        "payment_refund"
+      ],
+      "transitions": [
+        {
+          "from_state": "pending",
+          "to_state": "active",
+          "actor": "processor",
+          "event": "activate_plan",
+          "guards": {}
+        },
+        {
+          "from_state": "pending",
+          "to_state": "canceled",
+          "actor": "customer",
+          "event": "cancel_plan",
+          "guards": {}
+        },
+        {
+          "from_state": "active",
+          "to_state": "renewal_pending",
+          "actor": "system",
+          "event": "attempt_renewal",
+          "guards": {
+            "subscription.auto_renew": true
+          }
+        },
+        {
+          "from_state": "active",
+          "to_state": "renewal_pending",
+          "actor": "customer",
+          "event": "request_manual_renewal",
+          "guards": {
+            "subscription.auto_renew": false
+          }
+        },
+        {
+          "from_state": "active",
+          "to_state": "paused",
+          "actor": "customer",
+          "event": "pause_plan",
+          "guards": {
+            "subscription.pause_allowed": true
+          }
+        },
+        {
+          "from_state": "paused",
+          "to_state": "active",
+          "actor": "customer",
+          "event": "resume_plan",
+          "guards": {}
+        },
+        {
+          "from_state": "renewal_pending",
+          "to_state": "active",
+          "actor": "processor",
+          "event": "record_renewal",
+          "guards": {
+            "subscription.charge_succeeded": true
+          }
+        },
+        {
+          "from_state": "renewal_pending",
+          "to_state": "delinquent",
+          "actor": "processor",
+          "event": "record_failed_charge",
+          "guards": {
+            "subscription.charge_succeeded": false
+          }
+        },
+        {
+          "from_state": "active",
+          "to_state": "canceled",
+          "actor": "customer",
+          "event": "cancel_plan",
+          "guards": {}
+        },
+        {
+          "from_state": "paused",
+          "to_state": "canceled",
+          "actor": "customer",
+          "event": "cancel_plan",
+          "guards": {}
+        },
+        {
+          "from_state": "delinquent",
+          "to_state": "canceled",
+          "actor": "customer",
+          "event": "cancel_plan",
+          "guards": {}
+        },
+        {
+          "from_state": "delinquent",
+          "to_state": "expired",
+          "actor": "system",
+          "event": "expire_plan",
+          "guards": {}
+        }
+      ]
+    },
+    {
+      "id": "equipment_rental",
+      "version": 1,
+      "initial": "requested",
+      "terminal": [
+        "unavailable",
+        "canceled",
+        "returned"
+      ],
+      "actors": [
+        "customer",
+        "staff",
+        "system"
+      ],
+      "fields": [
+        {
+          "id": "equipment_rental.late_fee_applies",
+          "source": "policy",
+          "value_type": "boolean",
+          "unit": null
+        },
+        {
+          "id": "equipment_rental.extension_requires_unreserved_equipment",
+          "source": "policy",
+          "value_type": "boolean",
+          "description": "Whether rental extensions require that no other customer has reserved the equipment for the extended period."
+        },
+        {
+          "id": "equipment_rental.extension_requires_payment_to_confirm",
+          "source": "policy",
+          "value_type": "boolean",
+          "description": "Whether the additional rental fee must be paid before an extension is confirmed."
+        },
+        {
+          "id": "equipment_rental.unconfirmed_extension_preserves_deadline",
+          "source": "policy",
+          "value_type": "boolean",
+          "description": "Whether the original return deadline still applies when an extension cannot be confirmed."
+        },
+        {
+          "id": "equipment_rental.reservation_overlaps",
+          "source": "runtime",
+          "value_type": "boolean",
+          "unit": null
+        },
+        {
+          "id": "equipment_rental.return_overdue",
+          "source": "runtime",
+          "value_type": "boolean",
+          "unit": null
+        }
+      ],
+      "scenarios": [
+        "reservation_success",
+        "reservation_overlap",
+        "overlap_declined",
+        "cancellation",
+        "return_on_time",
+        "late_return",
+        "late_return_without_fee"
+      ],
+      "prerequisites": [
+        "inventory"
+      ],
+      "transitions": [
+        {
+          "from_state": "requested",
+          "to_state": "reserved",
+          "actor": "staff",
+          "event": "reserve_equipment",
+          "guards": {
+            "equipment_rental.reservation_overlaps": false
+          }
+        },
+        {
+          "from_state": "requested",
+          "to_state": "unavailable",
+          "actor": "system",
+          "event": "decline_overlap",
+          "guards": {
+            "equipment_rental.reservation_overlaps": true
+          }
+        },
+        {
+          "from_state": "reserved",
+          "to_state": "canceled",
+          "actor": "customer",
+          "event": "cancel_reservation",
+          "guards": {}
+        },
+        {
+          "from_state": "reserved",
+          "to_state": "checked_out",
+          "actor": "staff",
+          "event": "release_equipment",
+          "guards": {}
+        },
+        {
+          "from_state": "checked_out",
+          "to_state": "returned",
+          "actor": "staff",
+          "event": "check_in_on_time",
+          "guards": {
+            "equipment_rental.return_overdue": false
+          }
+        },
+        {
+          "from_state": "checked_out",
+          "to_state": "overdue",
+          "actor": "system",
+          "event": "mark_overdue",
+          "guards": {
+            "equipment_rental.return_overdue": true
+          }
+        },
+        {
+          "from_state": "overdue",
+          "to_state": "late_returned",
+          "actor": "staff",
+          "event": "check_in_overdue",
+          "guards": {}
+        },
+        {
+          "from_state": "late_returned",
+          "to_state": "returned",
+          "actor": "staff",
+          "event": "assess_late_fee",
+          "guards": {
+            "equipment_rental.late_fee_applies": true
+          }
+        },
+        {
+          "from_state": "late_returned",
+          "to_state": "returned",
+          "actor": "staff",
+          "event": "close_without_late_fee",
+          "guards": {
+            "equipment_rental.late_fee_applies": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "production_management",
+      "version": 1,
+      "initial": "requested",
+      "terminal": [
+        "canceled",
+        "handed_off"
+      ],
+      "actors": [
+        "client",
+        "staff",
+        "system"
+      ],
+      "fields": [
+        {
+          "id": "production_management.handoff_signoff_required",
+          "source": "policy",
+          "value_type": "boolean",
+          "unit": null
+        },
+        {
+          "id": "production_management.materials_ready",
+          "source": "runtime",
+          "value_type": "boolean",
+          "unit": null
+        }
+      ],
+      "scenarios": [
+        "prerequisites_ready",
+        "prerequisites_missing",
+        "cancellation",
+        "cancellation_after_start",
+        "handoff_with_signoff",
+        "signed_handoff",
+        "handoff_without_signoff"
+      ],
+      "prerequisites": [
+        "checkout"
+      ],
+      "transitions": [
+        {
+          "from_state": "requested",
+          "to_state": "queued",
+          "actor": "staff",
+          "event": "queue_job",
+          "guards": {}
+        },
+        {
+          "from_state": "requested",
+          "to_state": "canceled",
+          "actor": "client",
+          "event": "cancel_job",
+          "guards": {}
+        },
+        {
+          "from_state": "queued",
+          "to_state": "in_production",
+          "actor": "staff",
+          "event": "start_job",
+          "guards": {
+            "production_management.materials_ready": true
+          }
+        },
+        {
+          "from_state": "queued",
+          "to_state": "canceled",
+          "actor": "client",
+          "event": "cancel_job",
+          "guards": {}
+        },
+        {
+          "from_state": "in_production",
+          "to_state": "completed",
+          "actor": "staff",
+          "event": "complete_job",
+          "guards": {}
+        },
+        {
+          "from_state": "in_production",
+          "to_state": "canceled",
+          "actor": "staff",
+          "event": "cancel_job",
+          "guards": {}
+        },
+        {
+          "from_state": "completed",
+          "to_state": "awaiting_signoff",
+          "actor": "staff",
+          "event": "request_signoff",
+          "guards": {
+            "production_management.handoff_signoff_required": true
+          }
+        },
+        {
+          "from_state": "awaiting_signoff",
+          "to_state": "approved",
+          "actor": "client",
+          "event": "approve_handoff",
+          "guards": {}
+        },
+        {
+          "from_state": "approved",
+          "to_state": "handed_off",
+          "actor": "staff",
+          "event": "hand_off",
+          "guards": {}
+        },
+        {
+          "from_state": "completed",
+          "to_state": "handed_off",
+          "actor": "staff",
+          "event": "hand_off_without_signoff",
+          "guards": {
+            "production_management.handoff_signoff_required": false
+          }
+        }
+      ]
+    }
+  ]
+}

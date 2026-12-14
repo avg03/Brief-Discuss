@@ -17,6 +17,7 @@ from briefready.primary_nlu import primary_provider
 from briefready.primary_catalog import load_slots
 from briefready.question_service import explain_primary_questions
 from briefready.repository import ConflictError, get_project
+from briefready.scope_events import record_scope_change
 from briefready.workflow_metrics import logger, measure_stage
 from briefready.prompt_data import data_json
 
@@ -28,10 +29,21 @@ def primary_messages(session: Session, project_id: UUID) -> list[dict]:
         QuestionRecord, QuestionRecord.id == AnswerRecord.question_id).where(
         AnswerRecord.project_id == project_id, QuestionRecord.project_id == project_id,
         QuestionRecord.phase == "primary").order_by(AnswerRecord.created_at, AnswerRecord.id))
-    return [{"id": str(source.id), "type": "source", "text": source.raw_text} for source in sources] + [
+    messages = [{"id": str(source.id), "type": "source", "text": source.raw_text} for source in sources] + [
         {"id": str(answer.id), "type": "answer", "text": answer.raw_text, "question": question.prompt}
         for answer, question in answers
     ]
+    from briefready.review_doubt import review_doubt_marks
+
+    supplemental = list(session.scalars(select(SourceRecord).where(
+        SourceRecord.project_id == project_id, SourceRecord.kind == "review_doubt")
+        .order_by(SourceRecord.created_at, SourceRecord.id)))
+    if supplemental:
+        dialogue = session.scalar(select(ProjectRecord.primary_dialogue).where(ProjectRecord.id == project_id)) or {}
+        prompts = {mark.get("answer_id"): mark.get("prompt") for mark in review_doubt_marks(dialogue)}
+        messages.extend({"id": str(source.id), "type": "source", "text": source.raw_text,
+                         "question": prompts.get(str(source.id))} for source in supplemental)
+    return messages
 
 
 def persist_compilation(session: Session, project: ProjectRecord, messages: list[dict],
@@ -48,10 +60,11 @@ def persist_compilation(session: Session, project: ProjectRecord, messages: list
         **({"uncovered_objectives": uncovered_objectives} if uncovered_objectives else {}),
         "capability_review_complete": bool(result and result.capability_review_complete)}}
     project.status = "primary_compiled" if result else "primary_incomplete"
-    project.version += 1
     if result is None:
-        session.add(RequirementRecord(project_id=project.id, status="missing", origin="candidate_gap",
-            text="Review the original request and clarification answers because conversation review did not finish."))
+        gap = RequirementRecord(project_id=project.id, status="missing", origin="candidate_gap",
+            text="Review the original request and clarification answers because conversation review did not finish.")
+        session.add(gap)
+        record_scope_change(session, project, "primary_compilation_incomplete", [gap])
         return
     project.draft_objective, project.draft_domain = result.objective, result.domain
     boundaries = []
@@ -121,6 +134,11 @@ def persist_compilation(session: Session, project: ProjectRecord, messages: list
                 answer_id=source_id if message["type"] == "answer" else None,
                 start_offset=span.start - start, end_offset=span.end - start, quote=span.quote))
     refresh_recorded_decisions(session, project.id, affected)
+    record_scope_change(session, project, "primary_compilation", seen.values(),
+                        origin_ids=(UUID(message_id) for message_id in inventory))
+    from briefready.incremental_quality import run_incremental_quality
+
+    run_incremental_quality(session, project.id, checkpoint="after_primary_compilation")
 
 
 def _uncovered_objective_updates(result: ExtractionResult, messages: list[dict], updates: dict) -> list[dict]:
@@ -203,23 +221,20 @@ def compile_primary(engine: Engine, project_id: UUID, version: int) -> None:
                 hints["objective_evidence_to_review"] = uncovered
                 failures.append("UncoveredObjectiveEvidence")
                 continue
-            with session_scope(engine) as session:
-                project = _current_inputs(session, project_id, version, messages)
-                persist_compilation(session, project, messages, result, stopping=plan.stop_reason,
-                                    failures=failures, attempts=attempt, uncovered_objectives=uncovered)
+            _finish_compilation(engine, project_id, version, messages, result, stopping=plan.stop_reason,
+                                failures=failures, attempts=attempt, uncovered_objectives=uncovered)
             logger.info("primary_compilation project_id=%s status=complete questions=%d stop_reason=%s messages=%d facts=%d recovered=%d",
                         project_id, plan.questions_asked, plan.stop_reason, len(messages), len(result.items),
                         sum(item.support_note == "Recovered by independent source review" for item in result.items))
             return
         except (ValueError, ModelOutputError, ModelUnavailableError) as exc:
             failures.append(type(exc).__name__)
-            if isinstance(exc, ModelConfigurationError) or isinstance(exc, ModelUnavailableError) and not exc.retryable:
+            if (isinstance(exc, ModelConfigurationError) or isinstance(exc, ModelUnavailableError) and not exc.retryable
+                    or isinstance(exc, ModelOutputError) and not exc.retryable):
                 break
-    with session_scope(engine) as session:
-        project = _current_inputs(session, project_id, version, messages)
-        result, uncovered = partial or (None, None)
-        persist_compilation(session, project, messages, result, stopping=plan.stop_reason, failures=failures,
-                            attempts=attempt, uncovered_objectives=uncovered)
+    result, uncovered = partial or (None, None)
+    _finish_compilation(engine, project_id, version, messages, result, stopping=plan.stop_reason, failures=failures,
+                        attempts=attempt, uncovered_objectives=uncovered)
     if partial is not None:
         logger.info("primary_compilation project_id=%s status=partial objectives_pending=%d attempts=%d reasons=%s",
                     project_id, len(uncovered), attempt, failures)
@@ -228,8 +243,29 @@ def compile_primary(engine: Engine, project_id: UUID, version: int) -> None:
                 project_id, plan.questions_asked, plan.stop_reason, len(messages), failures)
 
 
+def _finish_compilation(engine: Engine, project_id: UUID, version: int, messages: list[dict],
+                        result: ExtractionResult | None, *, stopping: str, failures: list[str],
+                        attempts: int, uncovered_objectives: list[dict] | None) -> None:
+    from time import sleep
+
+    from briefready.review_doubt import reply_active, retire_review_prompt
+
+    while True:
+        with session_scope(engine) as session:
+            project = _current_inputs(session, project_id, version, messages)
+            if not reply_active(project.primary_dialogue or {}, version):
+                retire_review_prompt(session, project, version)
+                persist_compilation(session, project, messages, result, stopping=stopping, failures=failures,
+                                    attempts=attempts, uncovered_objectives=uncovered_objectives)
+                return
+        sleep(0.5)
+
+
 def _current_inputs(session: Session, project_id: UUID, version: int, messages: list[dict]) -> ProjectRecord:
     project = session.scalar(select(ProjectRecord).where(ProjectRecord.id == project_id).with_for_update())
+    from briefready.workflow_execution import assert_stage_lease
+
+    assert_stage_lease(session, project_id)
     if project is None or project.version != version or primary_messages(session, project_id) != messages:
         raise ConflictError("Project changed while reviewing the persisted conversation")
     return project
