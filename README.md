@@ -1,6 +1,153 @@
-# BriefReady
+# Briefly (BriefReady)
 
-BriefReady turns a website or e-commerce request into an evidence-backed project brief through adaptive clarification, virtual freelancer review, and document verification.
+**Briefly** (*Your partner in turning ideas into work done right.*) turns a website, service, or e-commerce request into an evidence-backed project brief through adaptive clarification, virtual freelancer review, interactive doubts, and document verification.
+
+## Individual Laptop Setup
+
+Follow these steps to clone and run the full stack locally on **Windows (PowerShell)** or **macOS / Linux**.
+
+### 1. Prerequisites
+
+- **Python 3.11+** (tested locally on Python 3.14)
+- **Node.js 24.x** and npm (`frontend/package.json` targets Node 24)
+- **PostgreSQL 17** — either via **Docker Desktop** (`compose.yaml` included) or a local PostgreSQL installation
+- **Azure OpenAI credentials** — endpoint, API key, and model deployment names (`light`, `primary`, and optionally `reasoning` / `conversation`)
+- **PDF export native libraries (for `/brief/pdf`)**:
+  - **macOS:** `brew install pango gdk-pixbuf libffi` (if WeasyPrint reports missing shared libraries)
+  - **Linux (Ubuntu/Debian):** `sudo apt-get install libpango-1.0-0 libpangoft2-1.0-0 libgdk-pixbuf-2.0-0`
+  - **Windows:** install GTK/Pango (or set `WEASYPRINT_DLL_DIRECTORIES` in `.env` if WeasyPrint cannot locate Pango/Fontconfig DLLs; an existing Tesseract install on `PATH` may also supply them)
+
+### 2. Clone and create environment files
+
+```powershell
+git clone <your-repo-url>
+cd Brief-Discuss
+```
+
+1. **Backend `.env`:** copy `.env.example` to `.env` in the repository root and fill in at minimum:
+
+   | Variable | Notes |
+   |---|---|
+   | `DATABASE_URL` | Keep `postgresql+psycopg://briefready:briefready@localhost:5432/briefready` if using Docker Compose below |
+   | `BRIEFREADY_JWT_SECRET` | Random secret of at least 32 characters (generate below) |
+   | `API_PROVIDER` | `azure` |
+   | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY` | Your Azure OpenAI resource URL and key |
+   | `AZURE_OPENAI_LIGHT_DEPLOYMENT`, `AZURE_OPENAI_PRIMARY_DEPLOYMENT` | Required deployment names (`AZURE_OPENAI_REASONING_DEPLOYMENT` defaults to light if blank) |
+   | `BRIEFREADY_MANAGED_SPEECH_ENABLED` | Set `false` to use built-in browser speech recognition/TTS without Azure Speech, or set `true` with `AZURE_SPEECH_REGION` + `AZURE_SPEECH_KEY` |
+
+   Optional local workflow toggles in `.env`:
+   - `BRIEFREADY_CONVERSATION_ENABLED=true` + `AZURE_OPENAI_CONVERSATION_DEPLOYMENT=<deployment>` for interactive voice/doubt Q&A
+   - `BRIEFREADY_LIVING_BRIEF_ENABLED=true` for post-brief change proposals and version history
+   - `BRIEFREADY_SYMBOLIC_WORKFLOW_ENABLED=true` (requires installing the `[workflow-compiler]` extra below)
+   - Leave `BRIEFREADY_WORKING_MEMORY_URL` blank unless running a local Redis instance
+
+2. **Frontend `frontend/.env.local`:** copy `frontend/.env.example` to `frontend/.env.local`:
+
+   ```dotenv
+   VITE_API_BASE_URL=
+   VITE_CONVERSATION_ENABLED=true
+   VITE_MANAGED_SPEECH_ENABLED=false
+   ```
+
+   Keep `VITE_API_BASE_URL` blank locally so Vite forwards `/api/*` requests directly to `http://127.0.0.1:8000`. Match `VITE_CONVERSATION_ENABLED` and `VITE_MANAGED_SPEECH_ENABLED` with your backend `.env` settings.
+
+### 3. Install dependencies
+
+**Windows (PowerShell):**
+
+```powershell
+py -m venv venv
+.\venv\Scripts\python.exe -m pip install -e ".\backend[dev,working-memory]"
+# Optional: include symbolic compiler extras (spaCy + Z3) if enabling BRIEFREADY_SYMBOLIC_WORKFLOW_ENABLED=true
+# .\venv\Scripts\python.exe -m pip install -e ".\backend[dev,working-memory,workflow-compiler]"
+
+npm --prefix frontend ci
+```
+
+**macOS / Linux:**
+
+```bash
+python3 -m venv venv
+./venv/bin/python -m pip install -e "./backend[dev,working-memory]"
+# Optional symbolic extras: ./venv/bin/python -m pip install -e "./backend[dev,working-memory,workflow-compiler]"
+
+npm --prefix frontend ci
+```
+
+### 4. Start PostgreSQL, migrate database, and seed your login accounts
+
+Start PostgreSQL via Docker Compose (or verify your local Postgres server matches `DATABASE_URL`):
+
+```powershell
+docker compose up -d --wait postgres
+```
+
+Run Alembic migrations (`load_settings()` automatically reads your root `.env`):
+
+```powershell
+# Windows PowerShell
+.\venv\Scripts\python.exe -m alembic -c backend/alembic.ini upgrade head
+
+# macOS / Linux
+./venv/bin/python -m alembic -c backend/alembic.ini upgrade head
+```
+
+Seed the invite-only `admin` and `judge` login accounts. Note that `briefready.accounts` reads credentials from **process environment variables** (use distinct lowercase ASCII usernames and passwords of **12–1024 characters**):
+
+**Windows (PowerShell):**
+
+```powershell
+$env:DATABASE_URL = "postgresql+psycopg://briefready:briefready@localhost:5432/briefready"
+$env:BRIEFREADY_JWT_SECRET = .\venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+$env:BRIEFREADY_ADMIN_USERNAME = Read-Host "Admin username"
+$env:BRIEFREADY_ADMIN_PASSWORD = Read-Host -MaskInput "Admin password (12+ chars)"
+$env:BRIEFREADY_JUDGE_USERNAME = Read-Host "Judge username"
+$env:BRIEFREADY_JUDGE_PASSWORD = Read-Host -MaskInput "Judge password (12+ chars)"
+.\venv\Scripts\python.exe -m briefready.accounts seed
+```
+
+**macOS / Linux:**
+
+```bash
+export DATABASE_URL="postgresql+psycopg://briefready:briefready@localhost:5432/briefready"
+export BRIEFREADY_JWT_SECRET="$(./venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+read -p "Admin username: " BRIEFREADY_ADMIN_USERNAME && export BRIEFREADY_ADMIN_USERNAME
+read -s -p "Admin password (12+ chars): " BRIEFREADY_ADMIN_PASSWORD && echo && export BRIEFREADY_ADMIN_PASSWORD
+read -p "Judge username: " BRIEFREADY_JUDGE_USERNAME && export BRIEFREADY_JUDGE_USERNAME
+read -s -p "Judge password (12+ chars): " BRIEFREADY_JUDGE_PASSWORD && echo && export BRIEFREADY_JUDGE_PASSWORD
+./venv/bin/python -m briefready.accounts seed
+```
+
+> Put the same `BRIEFREADY_JWT_SECRET` inside `.env` so restarts keep tokens valid (or omit setting `BRIEFREADY_JWT_SECRET` in `.env` only if you expect tokens to expire on restart). See [`INVITE_AUTH.md`](INVITE_AUTH.md) for password resets and legacy project assignment commands.
+
+### 5. Run the app locally
+
+**Terminal 1 — Backend API (`http://127.0.0.1:8000`):**
+
+```powershell
+# Windows PowerShell
+.\venv\Scripts\python.exe -m uvicorn briefready.main:app --reload --host 127.0.0.1 --port 8000
+
+# macOS / Linux
+./venv/bin/python -m uvicorn briefready.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Verify the health endpoint at <http://127.0.0.1:8000/api/health> (expected JSON: `{"status":"ok"}`).
+
+**Terminal 2 — Frontend Vite dev server (`http://localhost:5173`):**
+
+```powershell
+npm --prefix frontend run dev
+```
+
+Open <http://localhost:5173> in a modern desktop browser (Edge/Chrome recommended for Web Speech voice features), click **Sign in**, and log in with the `admin` or `judge` username/password you seeded in Step 4.
+
+### Local Checks
+
+- **Backend tests:** `.\venv\Scripts\python.exe -m pytest backend/tests` (or `./venv/bin/python -m pytest backend/tests`)
+- **Frontend typecheck & build:** `npm --prefix frontend test && npm --prefix frontend run build`
+- **Frontend unit tests:** `node --test frontend/tests/captured-details.test.cjs frontend/tests/speech-and-ui.test.cjs`
+- **Browser E2E (Windows w/ Edge installed):** `node frontend/tests/edge-e2e.cjs` (after running `VITE_CONVERSATION_ENABLED=true npm --prefix frontend run build`)
 
 ## Deploy to Vercel and Render
 
@@ -27,46 +174,7 @@ After deployment, open `/api/health` on Render, then open the Vercel page and te
 
 The builder stated that this hackathon build window is **December 5 through December 7, 2026, 11:59 p.m. Asia/Calcutta** and directed implementation to begin on December 5. This is a builder-confirmed record, not an independently verified organizer rule. Preserve commit dates and disclose AI assistance, templates, external services, and reused code in the final submission.
 
-## Local setup
-
-Requirements: Python 3.11 or newer and Node.js 24. The current local environment has Python 3.14.2 and Node.js 24.13.0. PostgreSQL and model credentials are needed for the unfinished project routes; the health check does not use them.
-
-1. Create a Python virtual environment and install the API:
-
-   ```powershell
-   py -m venv venv
-   .\venv\Scripts\python.exe -m pip install -e ".\backend[dev]"
-   ```
-
-2. For project routes, start local PostgreSQL, set `DATABASE_URL` from `.env.example`, and apply migrations from the repository root:
-
-   ```powershell
-   docker compose up -d --wait postgres
-   $env:DATABASE_URL = "postgresql+psycopg://briefready:briefready@localhost:5432/briefready"
-   .\venv\Scripts\python.exe -m alembic -c backend/alembic.ini upgrade head
-   ```
-
-3. Start the API in the same shell:
-
-   ```powershell
-   .\venv\Scripts\python.exe -m uvicorn briefready.main:app --reload
-   ```
-
-   Check <http://127.0.0.1:8000/api/health>; the expected response is `{"status":"ok"}`.
-
-4. In another terminal, start the frontend workspace:
-
-   ```powershell
-   cd frontend
-   npm ci
-   npm run dev
-   ```
-
-   Open the URL printed by Vite, normally <http://localhost:5173>.
-
-## Checks
-
-From the repository root, run `.\venv\Scripts\python.exe -m pytest backend/tests`. From `frontend`, run `npm test` and `npm run build`.
+## Historical implementation notes & feature references
 
 Round 3 scope events, clarification doubts, and voice records require Alembic migrations through `0009_conversation_turns`. The optional working-memory cache uses `BRIEFREADY_WORKING_MEMORY_URL` on the backend. For local Python installs, install `./backend[working-memory]` to enable Redis connections. The Docker image includes that extra. Leave the URL blank to use PostgreSQL without a cache.
 
