@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from "react";
 import { clearAccountSession, request, startAccountSession } from "./api";
 import type { Account, LoginResult } from "./api";
 import { stopAudio } from "./audio";
-import { Icon, Notice } from "./components";
+import { BrandIdentity, Notice } from "./components";
 import guide from "./assets/freelancer-cutout.png";
 
 export function InviteGate({ shared, children }: {
@@ -50,7 +50,9 @@ export function InviteGate({ shared, children }: {
       <main className="invite-page">
         <img className="invite-guide" src={guide} alt=""/>
         <section className="workspace-box invite-card stack">
-          <span className="brand"><span className="brand-mark"><Icon name="file" size={18}/></span>BriefReady</span>
+          <header className="workspace-brand">
+            <BrandIdentity />
+          </header>
           {signingIn ? <>
             <h1>{expired ? "Sign in again" : "Sign in to BriefReady"}</h1>
             <p>{expired ? "Sign in with the same account to continue with your unsaved input."

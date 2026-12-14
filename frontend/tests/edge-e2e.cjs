@@ -133,7 +133,7 @@ async function launchEdge() {
   cdp.sessionId = sessionId;
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
-  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*api/projects/fixture*" }] });
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*api/*" }] });
 
   return {
     cdp,
@@ -204,8 +204,6 @@ async function runJourney() {
 
   cdp.on("Fetch.requestPaused", async ({ requestId, request }) => {
     const url = new URL(request.url);
-    const path = url.pathname.replace("/api/projects/fixture", "");
-    const body = request.postData ? JSON.parse(request.postData) : null;
     const json = (obj, status = 200) => {
       const encoded = Buffer.from(JSON.stringify(obj)).toString("base64");
       return cdp.send("Fetch.fulfillRequest", {
@@ -215,6 +213,15 @@ async function runJourney() {
         body: encoded,
       });
     };
+    if (url.pathname === "/api/auth/login") {
+      return json({
+        access_token: "fixture-jwt",
+        expires_in: 3600,
+        account: { id: "fixture-acct", username: "fixture", role: "user" },
+      });
+    }
+    const path = url.pathname.replace("/api/projects/fixture", "");
+    const body = request.postData ? JSON.parse(request.postData) : null;
 
     const nextAction =
       step < 2 ? "answer_primary"
@@ -355,7 +362,7 @@ async function runJourney() {
 
   await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `
-      sessionStorage.setItem("briefready.owner", JSON.stringify({ project_id: "fixture", owner_token: "fixture" }));
+      sessionStorage.setItem("briefready.owner.fixture-acct", JSON.stringify({ project_id: "fixture", owner_token: "fixture" }));
       window.__briefreadySpeechConfig = { startupTimeoutMs: 600, retryDelayMs: 30 };
       window.spokenHistory = [];
       window.__failNextSpeak = 0;
@@ -393,8 +400,26 @@ async function runJourney() {
 
   await navigate(base);
 
-  // 1. Primary Q1 renders AND automatically speaks!
+  // 0. Landing page renders Briefly brand lockup cleanly without overflow
+  await waitFor(cdp, `document.body.innerText.includes('Your partner in turning ideas into work done right.')`, "Landing Briefly brand tagline");
+  assert.equal(await cdp.eval(`document.querySelector('.brand-name')?.textContent?.trim()`), "Briefly");
+  assert.equal(await cdp.eval(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), true);
+  await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Sign in').click()`);
+  await waitFor(cdp, `Boolean(document.querySelector('#invite-username'))`, "Sign-in form");
+  await cdp.eval(`(() => {
+    const u = document.querySelector('#invite-username');
+    const p = document.querySelector('#invite-password');
+    const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    s.call(u, 'fixture'); u.dispatchEvent(new Event('input', { bubbles: true }));
+    s.call(p, 'fixture'); p.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Sign in').click()`);
+
+  // 1. Discovery workspace renders Briefly header lockup AND Primary Q1 auto-speaks!
   await waitFor(cdp, `document.querySelector('h2')?.textContent?.includes('What can customers book or purchase?')`, "Primary Q1 heading");
+  assert.equal(await cdp.eval(`document.querySelector('.brand-name')?.textContent?.trim()`), "Briefly");
+  assert.ok(await cdp.eval(`document.body.innerText.includes('Your partner in turning ideas into work done right.')`));
+  assert.equal(await cdp.eval(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), true);
   await waitFor(cdp, `window.spokenHistory.includes('What can customers book or purchase?')`, "Primary Q1 auto-spoken");
   const q1Events = await waitFor(cdp, `(window.__briefreadySpeechLog || []).some(e => e.event === 'playback_completed' && e.id === 'q-primary-1') && window.__briefreadySpeechLog.filter(e => e.id === 'q-primary-1')`, "Primary Q1 completed log");
   const q1Names = q1Events.map(e => e.event);

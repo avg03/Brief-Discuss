@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, needsReconciliation, optional, projectApi, request } from "./api";
 import type { Access, Brief, Quality, Question, Requirement, Workflow } from "./api";
-import { Badge, BriefContent, briefText, Icon, label, Notice, QuestionCard, RequirementCard } from "./components";
+import { Badge, BrandIdentity, BriefContent, briefText, Icon, label, Notice, QuestionCard, RequirementCard } from "./components";
 import { BriefHistory, Delivery, download, ShareView } from "./delivery";
 import { Intake } from "./intake";
 import { InviteGate } from "./invite";
@@ -482,11 +482,13 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
         </div>
       <section className="workspace-box stack" aria-label="Project workspace">
         <header className="workspace-brand actions spread">
-          <span className="brand"><span className="brand-mark"><Icon name="file" size={18}/></span>BriefReady</span>
-          {upgraded && speech.supported && <button className="quiet" type="button" onClick={() => setSpeechMuted(!muted)}
-            aria-pressed={muted}>{muted ? "Unmute audio" : "Mute audio"}</button>}
-          {access && <button className="quiet" onClick={() => setShowAccess(!showAccess)} aria-expanded={showAccess} aria-controls="owner-panel">Owner access</button>}
-          <button className="quiet" type="button" onClick={logout}>Sign out</button>
+          <BrandIdentity />
+          <div className="workspace-brand-actions">
+            {upgraded && speech.supported && <button className="quiet" type="button" onClick={() => setSpeechMuted(!muted)}
+              aria-pressed={muted}>{muted ? "Unmute audio" : "Mute audio"}</button>}
+            {access && <button className="quiet" onClick={() => setShowAccess(!showAccess)} aria-expanded={showAccess} aria-controls="owner-panel">Owner access</button>}
+            <button className="quiet" type="button" onClick={logout}>Sign out</button>
+          </div>
         </header>
         {!access && <div className="page-heading"><h1>Tell us about your project.</h1><p>Describe your website or online store to start your project brief.</p></div>}
       {access && showAccess && <section id="owner-panel" className="card item-card stack compact">

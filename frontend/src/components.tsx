@@ -27,6 +27,18 @@ const paths: Record<IconName, ReactNode> = {
 export function Icon({ name, size = 19 }: { name: IconName; size?: number }) {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
+export function BrandIdentity({ href }: { href?: string }) {
+  const content = <>
+    <span className="brand-mark"><Icon name="file" size={18}/></span>
+    <span className="brand-copy">
+      <span className="brand-name">Briefly</span>
+      <span className="brand-tagline">Your partner in turning ideas into work done right.</span>
+    </span>
+  </>;
+  return href
+    ? <a className="brand-identity" href={href}>{content}</a>
+    : <div className="brand-identity">{content}</div>;
+}
 export function Notice({ message, error = false }: { message: string; error?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { if (error && message) ref.current?.focus(); }, [error, message]);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Access, Brief, BriefVersion, SharedBrief } from "./api";
 import { projectApi, request } from "./api";
-import { Badge, BriefContent, briefText, Icon, Notice } from "./components";
+import { Badge, BrandIdentity, BriefContent, briefText, Icon, Notice } from "./components";
 
 export function download(file: Blob, filename: string) {
   const url = URL.createObjectURL(file);
@@ -155,7 +155,7 @@ export function ShareView({ id, logout }: { id: string; logout: () => void }) {
     return () => { active = false; };
   }, [id, token]);
   return <main className="shared-page"><header className="actions spread">
-    <a className="brand" href="/"><span className="brand-mark"><Icon name="file"/></span>BriefReady</a>
+    <BrandIdentity href="/"/>
     <button className="quiet" type="button" onClick={logout}>Sign out</button>
   </header>
     <p className="eyebrow">Shared brief · Read only</p><h1>Project brief</h1>

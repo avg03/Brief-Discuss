@@ -393,9 +393,70 @@ mark { background: #f9e9b8; color: #302614; }
   box-shadow: 4px 4px 0 #da9a57, 7px 7px 0 #35251f, inset 0 0 0 2px #f5c581;
   gap: 13px;
 }
-.workspace-brand { min-height: 30px; gap: 10px; }
-.workspace-brand .brand { font-family: var(--display-font); font-size: .72rem; font-weight: 400; }
-.workspace-brand .brand-mark { width: 26px; height: 26px; border-radius: 1px; box-shadow: 2px 2px #35251f; }
+.brand-identity {
+  --brand-wine: #6a1a2c;
+  --brand-cream: #fffaf0;
+  --brand-muted: #5d4a3a;
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  text-decoration: none;
+}
+.brand-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.brand-name {
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
+  font-size: clamp(1.38rem, 3vw, 1.66rem);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -.02em;
+  color: var(--brand-wine);
+}
+.brand-tagline {
+  font-size: .79rem;
+  font-style: italic;
+  font-weight: 450;
+  line-height: 1.32;
+  color: var(--brand-muted);
+}
+.workspace-brand {
+  min-height: 36px;
+  gap: 10px 14px;
+  align-items: flex-start;
+  padding-bottom: 11px;
+  border-bottom: 1px solid rgb(148 104 82 / 24%);
+}
+.workspace-brand .brand-mark,
+.brand-identity .brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #6a1a2c;
+  color: #fffaf0;
+  border: 1px solid #d8ba8a;
+  box-shadow: 0 1px 2px rgb(106 26 44 / 18%);
+}
+.workspace-brand-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.workspace-brand-actions .quiet {
+  padding: 4px 8px;
+  min-height: 36px;
+  font-size: .79rem;
+  color: #6a1a2c;
+}
+.workspace-brand-actions .quiet:hover:not(:disabled) {
+  background: #f6e1c0;
+}
 .workspace-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; position: relative; }
 .workspace-guide {
   --guide-height: 138px;
