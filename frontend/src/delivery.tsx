@@ -11,10 +11,11 @@ export function download(file: Blob, filename: string) {
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export function Delivery({ brief, busy, pdf, exportBrief, previewPdf, copy }: {
+export function Delivery({ brief, busy, pdf, exportBrief, previewPdf, copy, openScope }: {
   brief: Brief; busy: boolean; pdf: File | null;
   exportBrief: (kind: "pdf" | "text") => void;
   previewPdf: () => void; copy: (value: string) => void;
+  openScope?: { count: number; review: () => void };
 }) {
   const [pdfUrl, setPdfUrl] = useState("");
   const finalized = brief.validation_status === "validated" && brief.review_status === "finalized_draft";
@@ -34,7 +35,12 @@ export function Delivery({ brief, busy, pdf, exportBrief, previewPdf, copy }: {
         <div><h2 id="brief-result-heading" tabIndex={-1}>Project brief</h2><p>Version {brief.version} · {finalized
           ? (brief.incomplete ? "Finalized with open items" : "Finalized") : brief.incomplete ? "Incomplete draft" : "Draft"}</p></div>
       </div>
-      <button className="primary" disabled={busy} onClick={() => exportBrief("pdf")}>Download PDF</button>
+      <div className="actions">
+        {openScope && <button type="button" onClick={openScope.review}>
+          Review {openScope.count} open scope {openScope.count === 1 ? "item" : "items"}
+        </button>}
+        <button className="primary" disabled={busy} onClick={() => exportBrief("pdf")}>Download PDF</button>
+      </div>
     </div>
     {pdfUrl ? <div className="pdf-viewer"><iframe title="Project brief PDF preview" src={pdfUrl}/></div> :
       <button disabled={busy} onClick={previewPdf}>Preview PDF</button>}

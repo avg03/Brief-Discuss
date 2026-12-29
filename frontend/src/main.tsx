@@ -69,7 +69,9 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
   const [notice, setNotice] = useState("");
   const [briefOpen, setBriefOpen] = useState(false);
   const [preview, setPreview] = useState<{ versionId: string; blob: File } | null>(null);
-  const [filter, setFilter] = useState<"all" | Requirement["status"]>("all");
+  const [filter, setFilter] = useState<"all" | "open" | Requirement["status"]>("all");
+  const briefReview = useRef<HTMLDetailsElement>(null);
+  const briefScope = useRef<HTMLDetailsElement>(null);
   const [edit, setEdit] = useState<string | null>(null);
   const [ackDraft, setAckDraft] = useState(false);
   const [ackQuality, setAckQuality] = useState(false);
@@ -345,14 +347,25 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
   const needsUnknown = Boolean(readyQuality && (readyQuality.semantic_review_status !== "complete" || readyQuality.summary.unknown_count));
   const mustRegenerate = snapshot?.workflow.next_action === "generate_brief";
 
-  function scopePanel(data: Snapshot) {
-    const current = data.requirements.filter(item => !item.resolved_gap && !item.decision_coverage?.superseded);
+  const current = snapshot?.requirements.filter(item => !item.resolved_gap && !item.decision_coverage?.superseded) ?? [];
+  const openItems = current.filter(item => item.status !== "confirmed");
+
+  function reviewOpenScope() {
+    if (!briefReview.current || !briefScope.current) return;
+    briefReview.current.open = true;
+    briefScope.current.open = true;
+    setFilter("open");
+    briefScope.current.querySelector("summary")?.focus();
+  }
+
+  function scopePanel(data: Snapshot, inBrief = false) {
     const resolved = data.requirements.filter(item => item.resolved_gap);
-    const visible = current.filter(item => filter === "all" || item.status === filter);
-    return <details className="disclosure"><summary>Scope and evidence <span className="muted">{current.length} requirements</span></summary>
+    const visible = filter === "open" ? openItems : current.filter(item => filter === "all" || item.status === filter);
+    return <details className="disclosure" ref={inBrief ? briefScope : undefined}><summary>Scope and evidence <span className="muted">{current.length} requirements</span></summary>
       <div className="stack compact">
         <div className="filters" aria-label="Filter requirements">
           <button aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All <span>{current.length}</span></button>
+          <button aria-pressed={filter === "open"} onClick={() => setFilter("open")}>Open <span>{openItems.length}</span></button>
           {statusNames.map(status => <button key={status} aria-pressed={filter === status} onClick={() => setFilter(status)}>{label(status)} <span>{current.filter(item => item.status === status).length}</span></button>)}
         </div>
         {visible.map(item => <RequirementCard key={item.id} item={item} source={data.project.raw_request} busy={busy}
@@ -384,7 +397,7 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
         <div className="actions">
           <button className={brief ? "" : "primary"} disabled={busy || edit !== null} onClick={() => void write("/brief", { continueWorkflow: true, after: () => { setAckDraft(false); setAckQuality(false); } })}>{brief ? "Regenerate from scope" : "Generate brief"}</button>
         </div>
-        {brief && scopePanel(data)}
+        {brief && scopePanel(data, true)}
         {reviewReady && !mustRegenerate && <form className="stack compact" onSubmit={event => { event.preventDefault(); void write("/brief/review", {
           fields: { confirm_review: true, allow_incomplete: ackDraft }, continueWorkflow: true, after: () => { setAckDraft(false); setAckQuality(false); },
         }); }}>
@@ -584,8 +597,9 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
       </div>
       {snapshot && brief && briefOpen && !activeQuestion && <section id="brief-result" className="brief-result stack" aria-label="Generated brief">
         <Delivery brief={brief} busy={busy} pdf={preview?.versionId === brief.id ? preview.blob : null}
-          exportBrief={exportBrief} previewPdf={() => void openBrief()} copy={copy}/>
-        <details className="card disclosure result-review"><summary>Review and edit brief</summary>{reviewPanels(snapshot)}</details>
+          exportBrief={exportBrief} previewPdf={() => void openBrief()} copy={copy}
+          openScope={openItems.length ? { count: openItems.length, review: reviewOpenScope } : undefined}/>
+        <details ref={briefReview} className="card disclosure result-review"><summary>Review and edit brief</summary>{reviewPanels(snapshot)}</details>
         {access && brief.history_available && <>
           <LivingBriefEditor key={`changes-${access.project_id}`} access={access} projectVersion={snapshot.workflow.project_version}
             requirements={snapshot.requirements} refreshWorkspace={refreshLivingBrief} compact/>
