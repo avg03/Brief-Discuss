@@ -13,7 +13,7 @@ function loadPlaywright() {
 }
 const { chromium } = loadPlaywright();
 
-const types = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css" };
+const types = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".mp4": "video/mp4" };
 const questions = [
   { id: "booking", prompt: "How should workshop bookings be confirmed?" },
   { id: "budget", prompt: "What is the project budget?" },
@@ -257,6 +257,12 @@ async function visitPublicTrial(browser, base) {
     assert.equal(await otherPage.evaluate(() => document.documentElement.scrollWidth === innerWidth), true);
     assert.equal(await otherPage.locator(".bl-hero .bl-line").first().evaluate(item => getComputedStyle(item).animationName), "none");
     await page.getByRole("link", { name: "See the walkthrough" }).click();
+    const recording = page.getByLabel("Briefly product demo");
+    assert.equal(await recording.evaluate(video => video.controls && video.paused && video.preload === "none"), true);
+    await recording.evaluate(async video => { video.muted = true; await video.play(); });
+    await page.waitForFunction(() => document.querySelector("video").currentTime > .25);
+    assert.equal(await recording.evaluate(video => Math.round(video.duration)), 40);
+    await recording.evaluate(video => video.pause());
     await page.getByRole("heading", { name: "What are you building?" }).waitFor();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByRole("radio", { name: "Order and pay online" }).check();

@@ -228,6 +228,22 @@
 .bl-impact-layout > p { max-width: 39ch; color: #f4d6ca; font-size: clamp(1.05rem, 1.9vw, 1.3rem); }
 .bl-tour { background: #faeed6; }
 .bl-tour-intro { color: #64493c; max-width: 57ch; }
+.bl-demo-recording {
+  max-width: 900px;
+  margin: 17px 0 clamp(35px, 6vw, 66px);
+  border: 2px solid #683846;
+  background: #352127;
+  color: #fdf0da;
+  box-shadow: 7px 7px 0 #c88c65;
+}
+.bl-demo-recording video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #231416;
+}
+.bl-demo-recording figcaption { padding: 10px 14px; font-size: .88rem; }
+.bl-tour-example-heading { margin-bottom: 5px; font: 700 clamp(1.4rem, 2.4vw, 2rem)/1.2 var(--bl-display); }
 
 .bl-demo { display: grid; grid-template-columns: minmax(180px, .36fr) minmax(0, 1fr); margin-top: 27px; border: 2px solid #683846; background: #352127; color: #fdf0da; box-shadow: 7px 7px 0 #c88c65; }
 .bl-demo-tabs { display: grid; align-content: start; gap: 6px; padding: 15px; list-style: none; border-right: 1px solid #915f61; background: #3e252e; }

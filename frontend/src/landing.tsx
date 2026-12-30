@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { Icon } from "./components";
 import shop from "./assets/boutique-pixel.webp";
 import guide from "./assets/freelancer-cutout.png";
+import demoVideo from "./assets/briefly-demo.mp4";
+import demoPoster from "./assets/briefly-demo-poster.webp";
 import "./landing.css";
 
 type LandingProps = {
@@ -181,7 +183,13 @@ export function Landing({ start }: LandingProps) {
       <section className="bl-band bl-tour" id="walkthrough" aria-labelledby="tour-heading">
         <div className="bl-inner">
           <p className="bl-eyebrow">Product walkthrough</p>
-          <RevealHeading id="tour-heading">Try a <em>sample brief.</em></RevealHeading>
+          <RevealHeading id="tour-heading">See Briefly <em>in action.</em></RevealHeading>
+          <figure className="bl-demo-recording">
+            <video controls playsInline preload="none" poster={demoPoster} src={demoVideo}
+              aria-label="Briefly product demo" aria-describedby="demo-description"/>
+            <figcaption id="demo-description">40 seconds from the first request to follow-up questions, a reviewed brief, and version history.</figcaption>
+          </figure>
+          <h3 className="bl-tour-example-heading">Try a sample brief</h3>
           <p className="bl-tour-intro">Follow a fictional bakery project from the first request to a brief you could hand off.</p>
           <Walkthrough start={start}/>
         </div>
