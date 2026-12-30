@@ -15,9 +15,11 @@
 
 ## Watch the demo
 
-[![Watch the 40-second Briefly demo](frontend/src/assets/briefly-demo-poster.webp)](frontend/src/assets/briefly-demo.mp4)
 
-[Open the 40-second MP4](frontend/src/assets/briefly-demo.mp4). The recording follows a ceramics studio from intake through clarification, freelancer recommendations, evidence review, and brief versions. The landing page also has an interactive bakery walkthrough.
+
+https://github.com/user-attachments/assets/4cd51e46-c2bb-4528-afd8-b30dccc45846
+
+
 
 ## Architecture
 
