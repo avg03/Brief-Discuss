@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from briefready.client_input import ClientText
 from briefready.question_forms import QuestionFormSchema
 
 
@@ -15,7 +16,7 @@ class Record(BaseModel):
 
 class SpokenAnswer(BaseModel):
     session_id: UUID
-    recognized_text: str = Field(min_length=1, max_length=30000, pattern=r"\S")
+    recognized_text: ClientText = Field(min_length=1, max_length=30000)
 
 
 class ConversationDoubtProof(BaseModel):

@@ -12,6 +12,7 @@ from briefready.api.common import engine, hidden_access_error, owner_token
 from briefready.config import living_brief_enabled
 from briefready.db import session_scope
 from briefready.errors import ModelUnavailableError
+from briefready.input_screening import screen_input
 from briefready.living_brief import (
     AnalysePreviewRequest, AppliedProposal, ApplyProposal, BoundChange, CreateProposal, EditProposal, ImpactPreview,
     ProposalVersion, ProposalView, bind_changes, create_proposal,
@@ -62,6 +63,7 @@ def create_change(project_id: UUID, request: CreateProposal,
                   key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=128, pattern=r"\S")],
                   authorization: str | None = Header(default=None, alias="X-Project-Token")):
     with _owner_project(project_id, authorization, lock=True) as (session, project):
+        screen_input("What should change in the project?", request.raw_request, *(change.text for change in request.changes))
         return view(create_proposal(session, project, key, request), project.version)
 
 
@@ -85,6 +87,7 @@ def get_change(project_id: UUID, proposal_id: UUID, authorization: str | None = 
 def edit_change(project_id: UUID, proposal_id: UUID, request: EditProposal, authorization: str | None = Header(default=None, alias="X-Project-Token")):
     with _owner_project(project_id, authorization, lock=True) as (session, project):
         row = load_proposal(session, project_id, proposal_id)
+        screen_input("What should change in the project?", *(change.text for change in request.changes))
         return view(update_proposal(session, project, row, request), project.version)
 
 
@@ -129,6 +132,7 @@ def preview_change(project_id: UUID, proposal_id: UUID, request: AnalysePreviewR
             inputs = prepare_preview(session, data, row, fingerprint)
         else:
             raw_request = row.raw_request
+            screen_input("What should change in the project?", raw_request, clarification or None)
             candidates = interpretation_candidates(session, data, raw_request + "\n" + clarification)
 
     db = engine()

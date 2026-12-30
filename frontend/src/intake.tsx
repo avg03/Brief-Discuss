@@ -9,8 +9,8 @@ import { applyCapturedDetails } from "./captured-details";
 
 const example = "I need a modern clothing store website where customers can browse our collection and place orders online. We will supply the product photos and descriptions.";
 
-export function Intake({ busy, create, open, voiceFirst = false }: {
-  busy: boolean; create: (source: string, recognized?: string) => void; open: (access: Access) => void; voiceFirst?: boolean;
+export function Intake({ busy, create, open, voiceFirst = false, submissionDisabled = false }: {
+  busy: boolean; create: (source: string, recognized?: string) => void; open?: (access: Access) => void; voiceFirst?: boolean; submissionDisabled?: boolean;
 }) {
   const [source, setSource] = useState("");
   const [typing, setTyping] = useState(false);
@@ -46,7 +46,7 @@ export function Intake({ busy, create, open, voiceFirst = false }: {
   return <div className="stack">
       <form ref={intakeForm} className="card intake-card stack elevated" onSubmit={event => {
         event.preventDefault();
-        if (!busy && !listening && source.trim()) {
+        if (!busy && !submissionDisabled && !listening && source.trim()) {
           const reviewed = recognized ? applyCapturedDetails(source, "", new FormData(event.currentTarget)) : source;
           create(reviewed, recognized || undefined);
         }
@@ -78,16 +78,16 @@ export function Intake({ busy, create, open, voiceFirst = false }: {
         </div>
         {recognized && !listening && <CapturedDetailsReview text={source} disabled={busy}/>}
         <Notice message={voiceMessage}/>
-        <p id="intake-ai-disclosure" className="muted small">Starting a brief sends your description and relevant answers to the configured AI provider.</p>
+        <p id="intake-ai-disclosure" className="muted small">Your description, answers, and submitted transcripts may be checked by Microsoft Foundry for unsafe instructions. Accepted content is used to prepare your brief.</p>
         <div className="actions spread divided">
           {!voiceFirst && <button type="button" disabled={busy} onClick={toggle} aria-pressed={listening}><Icon name="mic" size={18}/>{listening ? "Stop recording" : "Dictate"}</button>}
-          <button className="primary" aria-describedby="intake-ai-disclosure" disabled={busy || !source.trim() || listening}>Start brief <Icon name="arrow" size={18}/></button>
+          <button className="primary" aria-describedby="intake-ai-disclosure" disabled={busy || submissionDisabled || !source.trim() || listening}>Start brief <Icon name="arrow" size={18}/></button>
         </div>
         {supported && <p className="muted small">Your browser may send audio to its speech service.{voiceFirst
           ? " Choose Edit text to revise your transcript or Type instead to start a blank draft."
           : " You can edit the transcript before starting."}</p>}
       </form>
-      <details id="open-project" className="card access-card"><summary><Icon name="folder" size={17}/> Reopen a project</summary>
+      {open && <details id="open-project" className="card access-card"><summary><Icon name="folder" size={17}/> Reopen a project</summary>
         <form className="stack compact" onSubmit={event => { event.preventDefault(); open({ project_id: project.trim(), owner_token: token.trim() }); }}>
           <label>Load owner access file<input type="file" accept=".json,application/json" disabled={busy} onChange={async event => {
             const file = event.currentTarget.files?.[0];
@@ -106,6 +106,6 @@ export function Intake({ busy, create, open, voiceFirst = false }: {
           <label>Owner token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required /></label>
           <button disabled={busy}>Open workspace</button>
         </form>
-      </details>
+      </details>}
   </div>;
 }

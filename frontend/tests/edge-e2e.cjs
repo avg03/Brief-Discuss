@@ -213,13 +213,8 @@ async function runJourney() {
         body: encoded,
       });
     };
-    if (url.pathname === "/api/auth/login") {
-      return json({
-        access_token: "fixture-jwt",
-        expires_in: 3600,
-        account: { id: "fixture-acct", username: "fixture", role: "user" },
-      });
-    }
+    if (url.pathname === "/api/auth/public-trial") return json({ state: "open", retention_hours: 24 });
+    if (url.pathname === "/api/projects") return json({ project_id: "fixture", owner_token: "fixture" }, 201);
     const path = url.pathname.replace("/api/projects/fixture", "");
     const body = request.postData ? JSON.parse(request.postData) : null;
 
@@ -232,6 +227,7 @@ async function runJourney() {
     const version = step + 1;
 
     if (path === "") return json({ raw_request: "SpaceCraft interiors website.", version, secondary_stopped: false });
+    if (path === "/extract") return json({});
     if (path === "/requirements") return json([]);
     if (path === "/questions") {
       const active = questions[step];
@@ -362,7 +358,6 @@ async function runJourney() {
 
   await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `
-      sessionStorage.setItem("briefready.owner.fixture-acct", JSON.stringify({ project_id: "fixture", owner_token: "fixture" }));
       window.__briefreadySpeechConfig = { startupTimeoutMs: 600, retryDelayMs: 30 };
       window.spokenHistory = [];
       window.__failNextSpeak = 0;
@@ -400,23 +395,17 @@ async function runJourney() {
 
   await navigate(base);
 
-  // 0. Hero landing page renders Briefly outside any card, consultant character, copy, and Get Started CTA
-  await waitFor(cdp, `document.body.innerText.includes('Your ideas, understood. Your work, done right.')`, "Landing Briefly tagline");
-  assert.equal(await cdp.eval(`document.querySelector('.landing-brand .landing-wordmark')?.textContent?.trim()`), "Briefly");
-  assert.equal(await cdp.eval(`document.querySelector('.landing-brand')?.closest('.workspace-box')`), null);
-  assert.ok(await cdp.eval(`document.body.innerText.includes("Let's build something together.")`));
-  assert.ok(await cdp.eval(`document.body.innerText.includes('Converse. Clarify. Create.')`));
+  // Intro and walkthrough are available before entering the workspace.
+  await waitFor(cdp, `document.querySelector('#briefly-intro')?.textContent?.includes('From first idea')`, "Landing intro");
+  assert.equal(await cdp.eval(`document.querySelector('.bl-nav .bl-brand')?.closest('.workspace-box')`), null);
+  assert.ok(await cdp.eval(`document.querySelector('#walkthrough')?.textContent?.includes('Maple Street Bakery')`));
   assert.equal(await cdp.eval(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), true);
+  await waitFor(cdp, `Array.from(document.querySelectorAll('button')).some(b => b.textContent.trim() === 'Get Started' && !b.disabled)`, "Get Started button");
   await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Get Started').click()`);
-  await waitFor(cdp, `Boolean(document.querySelector('#invite-username'))`, "Sign-in form");
-  await cdp.eval(`(() => {
-    const u = document.querySelector('#invite-username');
-    const p = document.querySelector('#invite-password');
-    const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    s.call(u, 'fixture'); u.dispatchEvent(new Event('input', { bubbles: true }));
-    s.call(p, 'fixture'); p.dispatchEvent(new Event('input', { bubbles: true }));
-  })()`);
-  await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Sign in').click()`);
+  await waitFor(cdp, `document.body.innerText.includes("Tell us about your project.")`, "Fresh workspace");
+  await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Use example').click()`);
+  await waitFor(cdp, `Array.from(document.querySelectorAll('button')).some(b => b.textContent.trim() === 'Start brief' && !b.disabled)`, "Start brief button");
+  await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Start brief').click()`);
 
   // 1. Discovery workspace renders Briefly header lockup AND Primary Q1 auto-speaks!
   await waitFor(cdp, `document.querySelector('h2')?.textContent?.includes('What can customers book or purchase?')`, "Primary Q1 heading");

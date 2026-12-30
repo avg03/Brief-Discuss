@@ -38,6 +38,10 @@ def living_brief_enabled() -> bool:
     return os.getenv("BRIEFREADY_LIVING_BRIEF_ENABLED", "").strip().casefold() in {"1", "true"}
 
 
+def public_trial_enabled() -> bool:
+    return os.getenv("BRIEFREADY_PUBLIC_TRIAL_ENABLED", "").strip().casefold() in {"1", "true"}
+
+
 def intelligence_upgrade_enabled() -> bool:
     """The intelligence workflow is a standard product feature."""
     return True

@@ -17,6 +17,7 @@ from pydantic import BaseModel, ValidationError
 from briefready.config import load_settings, model_debug_enabled
 from briefready.errors import ModelConfigurationError, ModelOutputError, ModelUnavailableError, provider_failure
 from briefready.model_resilience import circuits, retry_delay, setting
+from briefready.public_trial import reserve_attempt, trial_scope, trial_settings
 from briefready.workflow_metrics import log_provider_attempt, log_recovery, record_model_call, record_provider_attempt, record_token_usage
 
 T = TypeVar("T", bound=BaseModel)
@@ -259,6 +260,10 @@ class ChatCompletionsProvider:
             {"role": "user", "content": prompt},
         ]
         payload = {"model": model, "messages": messages, **self.payload_options(model, schema, shape, reasoning)}
+        guest = trial_scope.get()
+        trial = trial_settings() if guest is not None else None
+        if trial is not None:
+            payload.update(max_completion_tokens=trial.max_output_tokens, n=1)
         delay = 0.
         last_error = None
         repair_used = False
@@ -274,6 +279,7 @@ class ChatCompletionsProvider:
                 raise ModelUnavailableError(failure.message, code="circuit_open", failure=failure)
             can_retry = attempt + 1 < attempts
             size = len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode())
+            reservation = reserve_attempt(guest, trial, size) if guest is not None and trial is not None else None
             started = time.perf_counter()
             outcome = "unknown"
             timeout = self.request_timeout
@@ -336,6 +342,8 @@ class ChatCompletionsProvider:
             try:
                 body = response.json()
                 usage = body.get("usage") if isinstance(body, dict) else None
+                if reservation is not None:
+                    reservation.settle(usage)
                 self.last_token_usage = usage.get("total_tokens") if isinstance(usage, dict) else None
                 record_token_usage(self.last_token_usage)
                 choice = body["choices"][0]

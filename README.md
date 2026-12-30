@@ -170,6 +170,27 @@ Render supplies `API_PROVIDER=azure` and `PRIMARY_ENGINE=adaptive` from the Blue
 
 After deployment, open `/api/health` on Render, then open the Vercel page and test project creation, an answer, PDF download, and a direct share link. Local development still uses the Vite `/api` proxy when `VITE_API_BASE_URL` is blank.
 
+### Open the public trial
+
+Apply Alembic migration `0016_public_trial` using the normal backend deploy command. Set the following on the backend and use the same values on every API worker. The old shared demo credentials and sessions are retired.
+
+| Variable | Value |
+| --- | --- |
+| `BRIEFREADY_PUBLIC_TRIAL_ENABLED` | `true` after choosing the budget and rates |
+| `BRIEFREADY_PUBLIC_TRIAL_BUDGET_USD` | Total lifetime USD allowance across all guest projects |
+| `BRIEFREADY_PUBLIC_TRIAL_INPUT_USD_PER_MILLION` | Highest uncached input USD rate per million tokens across every reachable Azure deployment |
+| `BRIEFREADY_PUBLIC_TRIAL_OUTPUT_USD_PER_MILLION` | Highest output USD rate per million tokens across those deployments, including fallbacks |
+| `BRIEFREADY_PUBLIC_TRIAL_SCREENING_USD_PER_CALL` | Upper bound in USD for a single worst-case Microsoft Decisions screening request. The trial charges this amount for each request, including blocked input and timeouts. |
+| `BRIEFREADY_PUBLIC_TRIAL_MAX_OUTPUT_TOKENS` | Per-attempt Azure output ceiling including reasoning tokens. Defaults to `8192`. |
+| `BRIEFREADY_PUBLIC_TRIAL_RETENTION_HOURS` | Project lifetime from creation. Defaults to `24`. |
+| `BRIEFREADY_PUBLIC_TRIAL_ACTIVE_PROJECTS` | Concurrent unexpired guest project limit. Defaults to `100`. |
+
+Use the rates for your Azure resources, regions and deployment types. Include every deployment used by optional workflow stages and retries. The app reserves Azure OpenAI spend against the ceiling rates and reconciles valid usage. Set `MICROSOFT_DECISIONS_ENDPOINT`, `MICROSOFT_DECISIONS_DEPLOYMENT`, and `MICROSOFT_DECISIONS_API_KEY` for the existing Foundry deployment. Set the screening cost ceiling to cover the largest accepted submission and all choice questions in one request. Public and invited submissions use the same screening rules while the trial is enabled. Set `BRIEFREADY_INPUT_SCREENING_ENABLED=true` to use the same gate on a private-only deployment. Azure billing, taxes, and workloads outside the trial are separate. [Azure Chat Completions parameters](https://learn.microsoft.com/en-us/rest/api/microsoft-foundry/azureopenai/chat) · [Microsoft Decisions choice API](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision)
+
+Redeploy both services and open **Get Started** in two separate tabs. Each tab starts fresh and holds its project credential in memory. Visitors can copy or download a saved brief after the budget stops more model calls. Public trial users use browser speech or typing. An invited account can still sign in through **Invited sign-in**.
+
+Expired guest projects become inaccessible immediately. The backend sweeps project records and matching LangGraph checkpoints every minute while it is running. Render Free may pause the sweep while the service sleeps. To purge expired projects independently of the web process, run `python -m briefready.trial_cleanup` against the deployment database from an operator job or terminal. The aggregate spend survives cleanup, restarts and redeploys. Raise `BRIEFREADY_PUBLIC_TRIAL_BUDGET_USD` to extend the same trial allowance, or set `BRIEFREADY_PUBLIC_TRIAL_ENABLED=false` to turn off public access. [Render Free service behavior](https://render.com/docs/free)
+
 ## Build window and provenance
 
 The builder stated that this hackathon build window is **December 5 through December 7, 2026, 11:59 p.m. Asia/Calcutta** and directed implementation to begin on December 5. This is a builder-confirmed record, not an independently verified organizer rule. Preserve commit dates and disclose AI assistance, templates, external services, and reused code in the final submission.

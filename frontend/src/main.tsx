@@ -1,11 +1,11 @@
 import { StrictMode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, needsReconciliation, optional, projectApi, request } from "./api";
-import type { Access, Brief, Quality, Question, Requirement, Workflow } from "./api";
+import type { Access, Brief, Quality, Question, Requirement, TrialStatus, Workflow } from "./api";
 import { Badge, BrandIdentity, BriefContent, briefText, Icon, label, Notice, QuestionCard, RequirementCard } from "./components";
 import { BriefHistory, Delivery, download, ShareView } from "./delivery";
 import { Intake } from "./intake";
-import { InviteGate } from "./invite";
+import { InviteGate, PublicEntry } from "./invite";
 import { LivingBriefEditor } from "./living-brief";
 import { Conversation, conversationEnabled } from "./conversation";
 import { ReviewDoubtCard, useInGapDoubt } from "./review-doubt";
@@ -30,7 +30,8 @@ type Snapshot = {
   workflow: Workflow; requirements: Requirement[]; questions: Question[]; brief: Brief | null;
   quality: Quality | null;
 };
-function savedAccess(storageKey: string): Access | null {
+function savedAccess(storageKey: string | null): Access | null {
+  if (storageKey === null) return null;
   try {
     const value = JSON.parse(sessionStorage.getItem(storageKey) ?? "null") as Access | null;
     return value?.project_id && value.owner_token ? value : null;
@@ -46,17 +47,24 @@ async function load(access: Access): Promise<Snapshot> {
   return { project, workflow, requirements, questions, brief, quality };
 }
 
-function Workspace({ accountId, logout }: { accountId: string; logout: () => void }) {
-  const storageKey = `briefready.owner.${accountId}`;
+function Workspace({ accountId, logout, trial }: { accountId?: string; logout: () => void; trial: TrialStatus | null }) {
+  const storageKey = accountId ? `briefready.owner.${accountId}` : null;
   const [access, setAccess] = useState<Access | null>(() => savedAccess(storageKey));
-  return <SpeechControllerProvider access={managedSpeechEnabled ? access ?? undefined : undefined}>
-    <ProjectWorkspace access={access} setAccess={setAccess} storageKey={storageKey} logout={logout}/>
+  return <SpeechControllerProvider access={managedSpeechEnabled && storageKey ? access ?? undefined : undefined}>
+    <ProjectWorkspace access={access} setAccess={setAccess} storageKey={storageKey} logout={logout} trial={trial}/>
   </SpeechControllerProvider>;
 }
 
-function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
-  access: Access | null; setAccess: (value: Access | null) => void; storageKey: string; logout: () => void;
+function ProjectWorkspace({ access, setAccess, storageKey, logout, trial }: {
+  access: Access | null; setAccess: (value: Access | null) => void; storageKey: string | null; logout: () => void; trial: TrialStatus | null;
 }) {
+  const guest = storageKey === null;
+  const retentionHours = trial?.retention_hours;
+  const trialMessage = !trial ? "Checking public project availability…" : {
+    open: "", disabled: "Public project creation is currently disabled.",
+    unavailable: "The public trial is temporarily unavailable.",
+    budget_exhausted: "The public trial has reached its testing budget.",
+  }[trial.state];
   const activeAccess = useRef(access);
   const busyRef = useRef(Boolean(access));
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -94,7 +102,9 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
   function remember(value: Access) {
     activeAccess.current = value;
     setAccess(value);
-    try { sessionStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Access remains usable in memory. */ }
+    if (storageKey) {
+      try { sessionStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* Access remains usable in memory. */ }
+    }
   }
   function closeProject() {
     stopAudio();
@@ -102,7 +112,9 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
     setAccess(null); setSnapshot(null); setBriefOpen(false); setPreview(null); setEdit(null);
     setShowAccess(false); setAckDraft(false); setAckQuality(false);
     setFilter("all"); setError(""); setNotice(""); setFocusBrief(false);
-    try { sessionStorage.removeItem(storageKey); } catch { /* Storage is optional. */ }
+    if (storageKey) {
+      try { sessionStorage.removeItem(storageKey); } catch { /* Storage is optional. */ }
+    }
   }
   useEffect(() => {
     let active = true;
@@ -239,8 +251,9 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
     unlockPlaybackSession();
     await run(async () => {
       const value = await request<Access>("/api/projects", {
-        method: "POST", body: { raw_request: source, recognized_text: recognized },
+        method: "POST", guest, body: { raw_request: source, recognized_text: recognized },
       });
+      if (guest) value.guest = true;
       remember(value);
       const created = await load(value);
       setSnapshot(created);
@@ -485,7 +498,7 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
   const showOverlayLoader = busy && !acknowledging && !inGapActive;
 
   return <>
-    <div className="boutique-scene" aria-hidden="true"/>
+    <div className="boutique-scene workspace-scene" aria-hidden="true"/>
     <div className="app boutique-workspace" inert={blockingBusy} aria-busy={busy || acknowledging}>
     <a className="skip" href="#main">Skip to content</a>
     <main id="main" className="section stack" tabIndex={-1}>
@@ -499,11 +512,15 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
           <div className="workspace-brand-actions">
             {upgraded && speech.supported && <button className="quiet" type="button" onClick={() => setSpeechMuted(!muted)}
               aria-pressed={muted}>{muted ? "Unmute audio" : "Mute audio"}</button>}
-            {access && <button className="quiet" onClick={() => setShowAccess(!showAccess)} aria-expanded={showAccess} aria-controls="owner-panel">Owner access</button>}
-            <button className="quiet" type="button" onClick={logout}>Sign out</button>
+            {access && !guest && <button className="quiet" onClick={() => setShowAccess(!showAccess)} aria-expanded={showAccess} aria-controls="owner-panel">Owner access</button>}
+            <button className="quiet" type="button" onClick={() => {
+              if (!guest || !access || window.confirm("Leave this trial? Download your brief first if you want to keep a copy.")) logout();
+            }}>{guest ? "Leave trial" : "Sign out"}</button>
           </div>
         </header>
         {!access && <div className="page-heading"><h1>Tell us about your project.</h1><p>Describe your website or online store to start your project brief.</p></div>}
+      {guest && !access && (trialMessage ? <p className="workspace-trial-note" role="status">{trialMessage}</p>
+        : <p className="workspace-trial-note">Use fictional details and keep this page open to continue. {retentionHours && <>Projects expire after {retentionHours} {retentionHours === 1 ? "hour" : "hours"}.</>}</p>)}
       {access && showAccess && <section id="owner-panel" className="card item-card stack compact">
         <h2>Owner access</h2><p className="muted">Keep this file private. It contains the project ID and owner token needed to reopen the brief.</p>
         <div className="actions"><button onClick={() => download(new Blob([JSON.stringify(access, null, 2)], { type: "application/json" }), "briefready-owner-access.json")}>Save owner access</button><button onClick={() => {
@@ -511,7 +528,8 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
         }} disabled={busy}>Start over</button></div>
       </section>}
       <Notice message={error} error/><Notice message={notice}/>
-      {!access && <Intake voiceFirst={conversationEnabled} busy={busy} create={(source, recognized) => void create(source, recognized)} open={value => void open(value)}/>}
+      {!access && <Intake voiceFirst={conversationEnabled} busy={busy} submissionDisabled={guest && Boolean(trialMessage)}
+        create={(source, recognized) => void create(source, recognized)} open={guest ? undefined : value => void open(value)}/>}
       {access && !snapshot && !busy && <div className="actions"><button onClick={() => void open(access)}>Retry opening project</button><button onClick={closeProject}>Close project</button></div>}
       {snapshot && <>
         {!showDiscoverWorkspace && <details className="request-summary">
@@ -592,15 +610,19 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
             {briefOpen ? "View brief" : "Get brief"} <Icon name="arrow" size={17}/>
           </button>
         </div>}
+        {guest && brief && !briefReady && <div className="actions">
+          <button type="button" className="quiet" disabled={busy} aria-controls="brief-result" aria-expanded={briefOpen}
+            onClick={() => { setBriefOpen(true); setFocusBrief(true); }}>View saved draft</button>
+        </div>}
       </>}
       </section>
       </div>
-      {snapshot && brief && briefOpen && !activeQuestion && <section id="brief-result" className="brief-result stack" aria-label="Generated brief">
+      {snapshot && brief && briefOpen && (!activeQuestion || guest) && <section id="brief-result" className="brief-result stack" aria-label="Generated brief">
         <Delivery brief={brief} busy={busy} pdf={preview?.versionId === brief.id ? preview.blob : null}
           exportBrief={exportBrief} previewPdf={() => void openBrief()} copy={copy}
-          openScope={openItems.length ? { count: openItems.length, review: reviewOpenScope } : undefined}/>
-        <details ref={briefReview} className="card disclosure result-review"><summary>Review and edit brief</summary>{reviewPanels(snapshot)}</details>
-        {access && brief.history_available && <>
+          openScope={!activeQuestion && openItems.length ? { count: openItems.length, review: reviewOpenScope } : undefined}/>
+        {!activeQuestion && <details ref={briefReview} className="card disclosure result-review"><summary>Review and edit brief</summary>{reviewPanels(snapshot)}</details>}
+        {!activeQuestion && access && brief.history_available && <>
           <LivingBriefEditor key={`changes-${access.project_id}`} access={access} projectVersion={snapshot.workflow.project_version}
             requirements={snapshot.requirements} refreshWorkspace={refreshLivingBrief} compact/>
           <BriefHistory key={`history-${access.project_id}`} access={access} projectVersion={snapshot.workflow.project_version}/>
@@ -629,10 +651,7 @@ function ProjectWorkspace({ access, setAccess, storageKey, logout }: {
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element is missing");
 const sharePath = /^\/share\/([^/]+)\/?$/.exec(location.pathname);
-createRoot(root).render(<StrictMode>
-  <InviteGate shared={Boolean(sharePath)}>
-    {(account, logout, signInCount) => sharePath
-      ? <ShareView key={signInCount} id={sharePath[1]} logout={logout}/>
-      : <Workspace accountId={account.id} logout={logout}/>}
-  </InviteGate>
-</StrictMode>);
+createRoot(root).render(<StrictMode>{sharePath
+  ? <InviteGate>{(_, logout, signInCount) => <ShareView key={signInCount} id={sharePath[1]} logout={logout}/>}</InviteGate>
+  : <PublicEntry workspace={(trial, leave) => <Workspace trial={trial} logout={leave}/>}/>
+}</StrictMode>);

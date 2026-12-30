@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from briefready.capabilities import derive_capabilities
+from briefready.client_input import ClientText
 from briefready.decision_coverage import catalog_coverage, refresh_recorded_decisions
 from briefready.models import EvidenceRecord, ProjectRecord, RecommendationRecord, RequirementRecord, SimulationRunRecord
 from briefready.project_context import ProjectContext, load_project_context
@@ -28,7 +29,7 @@ class RecommendationOffer(BaseModel):
 class RecommendationChoice(BaseModel):
     decision_id: str
     action: Literal["accept", "edit", "reject", "defer"]
-    wording: str | None = Field(default=None, min_length=1, max_length=1000, pattern=r"\S")
+    wording: ClientText | None = Field(default=None, min_length=1, max_length=1000)
 
 
 class RecommendationBatch(BaseModel):

@@ -12,7 +12,9 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
 from briefready.capability_classifier import DecisionsClassifier
+from briefready.client_input import ClientText
 from briefready.db import session_scope
+from briefready.input_screening import screen_input
 from briefready.models import QuestionRecord
 from briefready.repository import ConflictError
 from briefready.security import require_project_owner
@@ -22,7 +24,7 @@ from briefready.workflow_metrics import measure_stage
 class MainVoiceInput(BaseModel):
     question_id: UUID
     expected_project_version: int = Field(ge=1)
-    transcript: str = Field(min_length=1, max_length=3000, pattern=r"\S")
+    transcript: ClientText = Field(min_length=1, max_length=3000)
 
 
 class MainVoiceIntent(BaseModel):
@@ -65,6 +67,7 @@ def _active_question(engine: Engine, project_id: UUID, token: str, request: Main
 
 def classify_main_voice(engine: Engine, project_id: UUID, token: str, request: MainVoiceInput) -> MainVoiceIntent:
     question = _active_question(engine, project_id, token, request)
+    screen_input(question.prompt, request.transcript)
     fallback = MainVoiceIntent(project_version=request.expected_project_version, kind="unavailable")
     classifier = DecisionsClassifier.from_env(voice_intent=True)
     if not classifier or not all((classifier.endpoint, classifier.deployment, classifier.api_key)) or not _available_slot(project_id):

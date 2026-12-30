@@ -11,11 +11,13 @@ from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from briefready.client_input import ClientText
 from briefready.db import session_scope
 from briefready.contracts import RequirementStatus
 from briefready.conversation_advice import candidate_advice, needs_clarification
 from briefready.decision_coverage import catalog_coverage, refresh_recorded_decisions
 from briefready.errors import ModelConfigurationError, ModelOutputError, ModelUnavailableError
+from briefready.input_screening import screen_input
 from briefready.model_provider import AzureOpenAIProvider
 from briefready.models import ConversationTurnRecord, DecisionRecord, EvidenceRecord, ProjectRecord, QuestionRecord, RequirementRecord, SourceRecord, now_utc
 from briefready.prompt_data import data_json
@@ -38,8 +40,8 @@ class ConversationLimit(Exception):
 class TurnInput(BaseModel):
     client_turn_id: UUID
     expected_project_version: int = Field(ge=1)
-    original_text: str | None = Field(default=None, min_length=1, max_length=3000)
-    reviewed_text: str = Field(min_length=1, max_length=3000, pattern=r"\S")
+    original_text: ClientText | None = Field(default=None, min_length=1, max_length=3000)
+    reviewed_text: ClientText = Field(min_length=1, max_length=3000)
     question_id: UUID | None = None
     retry: bool = False
     explain_current_question: bool = False
@@ -337,10 +339,12 @@ def submit_conversation(engine: Engine, project_id: UUID, session_id: UUID, toke
                 return ConversationSubmission(project_version=project.version, turn=saved)
         if project.version != request.expected_project_version:
             raise ConflictError("Project changed. Refresh conversation and try again.")
+        screen_question = "What would you like to clarify about your project?"
         if request.question_id is not None:
             question = session.get(QuestionRecord, request.question_id)
             if question is None or question.project_id != project_id:
                 raise NotFoundError("Question not found in project")
+            screen_question = question.prompt
         now = now_utc()
         processing = session.scalar(select(ConversationTurnRecord.id).where(
             ConversationTurnRecord.project_id == project_id, ConversationTurnRecord.state == "processing",
@@ -352,6 +356,7 @@ def submit_conversation(engine: Engine, project_id: UUID, session_id: UUID, toke
         if processing is not None or recent >= 8 and row is None:
             raise ConversationLimit("Another message is processing or the conversation limit was reached. Try again shortly.")
         if row is None:
+            screen_input(screen_question, request.reviewed_text, original)
             row = ConversationTurnRecord(project_id=project_id, session_id=session_id, client_turn_id=request.client_turn_id,
                 question_id=request.question_id, original_text=original, reviewed_text=request.reviewed_text,
                 source_revision=project.version, attempts=0)

@@ -1,9 +1,9 @@
 """Sign-in and reusable invite/account authorization dependencies."""
 
 from collections import deque
+from collections.abc import AsyncIterator
 import hmac
 import math
-import os
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 from typing import Annotated, Literal
@@ -18,11 +18,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from briefready.api.common import engine, hidden_access_error, owner_token
 from briefready.auth import (
-    account_enabled, check_password, decode_access_token, demo_enabled, demo_username, issue_access_token,
-    normalize_username, password_version, publishable_demo_password, token_settings,
+    account_enabled, check_password, decode_access_token, issue_access_token,
+    normalize_username, password_version, token_settings,
 )
+from briefready.config import public_trial_enabled
 from briefready.db import session_scope
-from briefready.models import BriefShareRecord, ProjectRecord, UserRecord
+from briefready.models import BriefShareRecord, ProjectRecord, UserRecord, now_utc
+from briefready.public_trial import TrialScope, TrialUnavailable, screening_charge_nanos, trial_has_headroom, trial_scope, trial_settings, utc_expiry
 from briefready.security import ProjectAccessDenied, require_project_owner
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
@@ -47,12 +49,7 @@ class Account(BaseModel):
 
     id: UUID
     username: str
-    role: Literal["admin", "judge", "demo"]
-
-
-class DemoCredentials(BaseModel):
-    username: str
-    password: str = Field(repr=False)
+    role: Literal["admin", "judge"]
 
 
 class LoginResponse(BaseModel):
@@ -60,6 +57,11 @@ class LoginResponse(BaseModel):
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
     account: Account
+
+
+class TrialStatus(BaseModel):
+    state: Literal["disabled", "open", "budget_exhausted", "unavailable"]
+    retention_hours: int | None = None
 
 
 def invalid_credentials() -> HTTPException:
@@ -102,30 +104,17 @@ def _limit_login(source: str, username: str) -> None:
         _attempts.append((now, source, username))
 
 
-@router.get("/demo", response_model=DemoCredentials)
-def read_demo_credentials(response: Response) -> DemoCredentials:
-    unavailable = HTTPException(404, detail="Demo sign-in is unavailable.", headers={"Cache-Control": "no-store"})
-    username, password = demo_username(), os.getenv("BRIEFREADY_DEMO_PASSWORD", "")
-    if not demo_enabled() or not username or not 12 <= len(password) <= 1024:
-        raise unavailable
-    try:
-        with session_scope(engine()) as session:
-            demo = session.scalar(select(UserRecord).where(UserRecord.username == username, UserRecord.role == "demo"))
-            if demo is None or not account_enabled(demo):
-                raise unavailable
-            private_hashes = tuple(session.scalars(select(UserRecord.password_hash)
-                                                  .where(UserRecord.role != "demo").order_by(UserRecord.id)))
-    except SQLAlchemyError as exc:
-        raise _auth_database_unavailable() from exc
-    if not _password_slots.acquire(blocking=False):
-        raise HTTPException(503, detail="Demo sign-in is temporarily unavailable.", headers={"Cache-Control": "no-store"})
-    try:
-        if not publishable_demo_password(password, demo.password_hash, private_hashes):
-            raise unavailable
-    finally:
-        _password_slots.release()
+@router.get("/public-trial", response_model=TrialStatus)
+def read_trial_status(response: Response) -> TrialStatus:
     response.headers["Cache-Control"] = "no-store"
-    return DemoCredentials(username=username, password=password)
+    if not public_trial_enabled():
+        return TrialStatus(state="disabled")
+    try:
+        settings = trial_settings()
+        available = trial_has_headroom(engine(), settings, extra_nanos=screening_charge_nanos())
+    except (TrialUnavailable, SQLAlchemyError, HTTPException):
+        return TrialStatus(state="unavailable")
+    return TrialStatus(state="open" if available else "budget_exhausted", retention_hours=settings.retention_hours)
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -151,6 +140,10 @@ def login(body: LoginRequest, request: Request, response: Response) -> LoginResp
 
 
 def require_account(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> Account:
+    return _require_account(credentials)
+
+
+def _require_account(credentials: HTTPAuthorizationCredentials | None) -> Account:
     if credentials is None or len(credentials.credentials) > 2048:
         raise _session_required()
     secret, _ = _settings()
@@ -172,7 +165,18 @@ def require_account(credentials: Annotated[HTTPAuthorizationCredentials | None, 
         raise _auth_database_unavailable() from exc
 
 
-def require_project_account(request: Request, account: Annotated[Account, Depends(require_account)]) -> None:
+def workspace_account(request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> Account | None:
+    if public_trial_enabled() and "Authorization" not in request.headers:
+        return None
+    return _require_account(credentials)
+
+
+def require_invited_workspace(account: Annotated[Account | None, Depends(workspace_account)]) -> None:
+    if account is None:
+        raise _session_required()
+
+
+def resolve_project_scope(request: Request, account: Annotated[Account | None, Depends(workspace_account)]) -> TrialScope | None:
     raw_project_id = request.path_params.get("project_id")
     if raw_project_id is None:
         return
@@ -182,31 +186,47 @@ def require_project_account(request: Request, account: Annotated[Account, Depend
         raise hidden_access_error() from exc
     token = owner_token(request.headers.get("X-Project-Token"))
     try:
-        with session_scope(engine()) as session:
+        db = engine()
+        with session_scope(db) as session:
             project = require_project_owner(session, project_id, token)
-            if project.owner_account_id != account.id:
+            if account is not None:
+                if project.owner_account_id != account.id or project.trial_expires_at is not None:
+                    raise hidden_access_error()
+                return None
+            if project.trial_expires_at is None or project.owner_account_id is not None:
                 raise hidden_access_error()
+            expiry = utc_expiry(project.trial_expires_at)
+            if expiry <= now_utc():
+                raise hidden_access_error()
+            return TrialScope(db, expiry)
     except ProjectAccessDenied as exc:
         raise hidden_access_error() from exc
     except SQLAlchemyError as exc:
         raise HTTPException(503, detail="Project database is unavailable.") from exc
 
 
-def require_shared_account(share_id: UUID, account: Annotated[Account, Depends(require_account)]) -> None:
+async def require_project_account(response: Response,
+                                  scope: Annotated[TrialScope | None, Depends(resolve_project_scope)]) -> AsyncIterator[None]:
+    # Set the context in the ASGI task so synchronous route handlers inherit it.
+    token = trial_scope.set(scope)
+    if scope is not None:
+        response.headers["Cache-Control"] = "private, no-store"
+    try:
+        yield
+    finally:
+        trial_scope.reset(token)
+
+
+def require_shared_account(share_id: UUID, _: Annotated[Account, Depends(require_account)]) -> None:
     try:
         with session_scope(engine()) as session:
             assigned = session.scalar(select(ProjectRecord.owner_account_id).join(
                 BriefShareRecord, BriefShareRecord.project_id == ProjectRecord.id,
             ).where(BriefShareRecord.id == share_id))
-            if assigned is None or (account.role == "demo" and assigned != account.id):
+            if assigned is None:
                 raise HTTPException(404, detail="Share not found")
     except SQLAlchemyError as exc:
         raise HTTPException(503, detail="Project database is unavailable.") from exc
-
-
-def require_private_account(account: Annotated[Account, Depends(require_account)]) -> None:
-    if account.role == "demo":
-        raise HTTPException(403, detail="External delivery requires a private account.")
 
 
 @router.get("/me", response_model=Account)

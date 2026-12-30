@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from briefready.db import session_scope
 from briefready.errors import ModelOutputError, ModelUnavailableError
 from briefready.models import BriefVersionRecord, ProjectRecord, SimulationRunRecord, WorkflowStageRecord, now_utc
+from briefready.public_trial import TrialUnavailable
 from briefready.repository import ConflictError
 from briefready.workflow_metrics import logger
 
@@ -89,7 +90,10 @@ def finish_stage(engine: Engine, claim: tuple[UUID, UUID], *, result=None, error
                 isinstance(error, TimeoutError) or getattr(error, "connection_invalidated", False)
                 or sqlstate.startswith("08") or sqlstate in {"40001", "40P01", "57P01", "53300"}
             )
-            if isinstance(error, ModelUnavailableError):
+            if isinstance(error, TrialUnavailable):
+                retryable, code = True, error.code
+                row.attempts -= 1
+            elif isinstance(error, ModelUnavailableError):
                 retryable, code = error.retryable, error.failure.code
             elif isinstance(error, ModelOutputError):
                 retryable, code = error.retryable, "malformed_model_response"

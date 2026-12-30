@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from briefready.capabilities import simulation_capabilities
+from briefready.client_input import ClientText
 from briefready.dependency_graph import load_dependency_graph
 from briefready.models import ChangeProposalRecord, ProjectRecord
 from briefready.planner import load_domain_rules
@@ -32,7 +33,7 @@ class ChangeEdit(BaseModel):
     kind: ChangeKind
     requirement_id: UUID | None = None
     expected_requirement_version: int | None = Field(default=None, ge=1)
-    text: str | None = Field(default=None, min_length=1, max_length=2000, pattern=r"\S")
+    text: ClientText | None = Field(default=None, min_length=1, max_length=2000)
 
     @model_validator(mode="after")
     def validate_operation(self):
@@ -48,7 +49,7 @@ class ChangeEdit(BaseModel):
 
 class CreateProposal(BaseModel):
     expected_project_version: int = Field(ge=1)
-    raw_request: str = Field(min_length=1, max_length=6000, pattern=r"\S")
+    raw_request: ClientText = Field(min_length=1, max_length=6000)
     changes: list[ChangeEdit] = Field(default_factory=list, max_length=8)
 
 
@@ -62,7 +63,7 @@ class PreviewRequest(ProposalVersion):
 
 class AnalysePreviewRequest(PreviewRequest):
     interpret: bool = False
-    clarification: str = Field(default="", max_length=4000)
+    clarification: ClientText | Literal[""] = Field(default="", max_length=4000)
 
 
 class EditProposal(PreviewRequest):

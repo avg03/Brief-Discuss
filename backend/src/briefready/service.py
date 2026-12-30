@@ -14,8 +14,10 @@ from briefready.db import session_scope
 from briefready.answer_extraction import enrich_answer, needs_semantic_extraction
 from briefready.answer_facts import extract_answer_facts
 from briefready.models import DecisionRecord, ProjectRecord, QuestionRecord
+from briefready.public_trial import TrialSettings, admit_trial_project
 from briefready.simulation_store import current_findings
 from briefready.repository import (
+    NotFoundError,
     SubmittedAnswer,
     add_question,
     add_source,
@@ -74,11 +76,12 @@ class ProjectService:
         return created
 
     def create_user_project(self, source_text: str, *, recognized_text: str | None = None,
-                            owner_account_id: UUID | None = None) -> CreatedUserProject:
+                            owner_account_id: UUID | None = None, trial: TrialSettings | None = None) -> CreatedUserProject:
         """Store the unchanged request and issue its owner credential once."""
         credential = issue_owner_token()
         with session_scope(self.engine) as session:
-            project = create_project(session, credential.digest, owner_account_id=owner_account_id)
+            expiry = admit_trial_project(session, trial) if trial is not None else None
+            project = create_project(session, credential.digest, owner_account_id=owner_account_id, trial_expires_at=expiry)
             source = add_source(session, project.id, source_text, recognized_text=recognized_text)
             strategy = new_primary_strategy()
             if strategy:
@@ -91,7 +94,8 @@ class ProjectService:
             raise RuntimeError("Workflow is not configured")
         config = _config(project_id)
         with session_scope(self.engine) as session:
-            session.scalar(select(ProjectRecord.id).where(ProjectRecord.id == project_id).with_for_update())
+            if session.scalar(select(ProjectRecord.id).where(ProjectRecord.id == project_id).with_for_update()) is None:
+                raise NotFoundError("Project not found")
             rows = list(session.scalars(
                 select(QuestionRecord).where(QuestionRecord.project_id == project_id)
                 .order_by(QuestionRecord.created_at, QuestionRecord.id)

@@ -22,6 +22,8 @@ from briefready.brief_store import (
     snapshot_audit_status,
 )
 from briefready.config import living_brief_enabled
+from briefready.client_input import ClientText
+from briefready.input_screening import screen_input
 from briefready.db import session_scope
 from briefready.errors import ModelOutputError, ModelUnavailableError
 from briefready.models import BriefVersionRecord
@@ -40,7 +42,7 @@ class GenerateBriefRequest(BaseModel):
 
 
 class EditBriefRequest(BaseModel):
-    content_markdown: str = Field(min_length=1, max_length=100000)
+    content_markdown: ClientText = Field(min_length=1, max_length=100000)
     expected_project_version: int = Field(ge=1)
 
 
@@ -338,6 +340,7 @@ def edit_brief(
     try:
         with session_scope(engine()) as session:
             require_project_owner(session, project_id, token)
+            screen_input("What should the edited project brief say?", request.content_markdown)
             row = save_manual_brief_snapshot(
                 session,
                 project_id,

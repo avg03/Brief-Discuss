@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from briefready.accounts import AccountMaintenanceError, assign_legacy, reset_password, seed_accounts
 from briefready.api import auth, living_brief, projects, shares, speech
 from briefready.auth import PASSWORDS, issue_access_token
+from briefready.capability_classifier import ChoiceAnswer, DecisionsClassifier
 from briefready.db import Base, session_scope
 from briefready.main import create_app
 from briefready.models import BriefVersionRecord, ProjectRecord, UserRecord
@@ -189,63 +190,39 @@ def test_legacy_projects_and_reviewed_shares_require_an_invited_account(invites)
     assert client.get(f"/api/projects/{project_id}/status", headers={**admin, **owner}).status_code == 200
 
 
-def test_public_demo_displays_only_its_own_credentials_and_stays_isolated(invites, monkeypatch):
-    client, db, credentials, _ = invites
-    monkeypatch.setenv("BRIEFREADY_DEMO_ENABLED", "true")
-    monkeypatch.setenv("BRIEFREADY_DEMO_USERNAME", credentials["judge"]["username"])
-    monkeypatch.setenv("BRIEFREADY_DEMO_PASSWORD", credentials["judge"]["password"])
-    assert client.get("/api/auth/demo").status_code == 404
-
+def test_legacy_public_demo_credentials_and_tokens_are_retired(invites, monkeypatch):
+    client, db, credentials, secret = invites
     demo = {"username": f"demo-{uuid4().hex}", "password": token_urlsafe(24)}
+    monkeypatch.setenv("BRIEFREADY_DEMO_ENABLED", "true")
     monkeypatch.setenv("BRIEFREADY_DEMO_USERNAME", demo["username"])
     monkeypatch.setenv("BRIEFREADY_DEMO_PASSWORD", demo["password"])
     with session_scope(db) as session:
-        assert seed_accounts(session) == 1
-        assert seed_accounts(session) == 0
-
-    response = client.get("/api/auth/demo")
-    assert response.status_code == 200
-    assert response.json() == demo
-    assert response.headers["cache-control"] == "no-store"
-    payload = _login(client, demo)
-    assert payload["account"]["role"] == "demo"
-    demo_auth = _bearer(payload)
-    created = client.post("/api/projects", headers=demo_auth, json={"raw_request": "A demo website."}).json()
-    project = f"/api/projects/{created['project_id']}"
-    owner = {"X-Project-Token": f"Bearer {created['owner_token']}"}
-    assert client.get(project, headers={**demo_auth, **owner}).status_code == 200
-    assert client.post(project + "/delivery/slack", headers={**demo_auth, **owner}, json={
-        "confirm_send": True, "expected_project_version": 1, "idempotency_key": uuid4().hex,
-    }).status_code == 403
-
-    admin = _bearer(_login(client, credentials["admin"]))
-    with session_scope(db) as session:
-        account_id = session.scalar(select(UserRecord.id).where(UserRecord.username == credentials["admin"]["username"]))
-        private = create_project(session, issue_owner_token().digest, owner_account_id=account_id)
-        brief = BriefVersionRecord(project_id=private.id, version=1, source_project_version=1, incomplete=True,
-            origin="generated", review_status="reviewed_draft", content_markdown="# Private scope")
-        session.add(brief)
+        row = UserRecord(username=demo["username"], password_hash=PASSWORDS.hash(demo["password"]),
+                         role="demo", is_active=True)
+        session.add(row)
         session.flush()
-        share = create_share(session, private.id, brief.id, expected_project_version=1)
-    path = f"/api/shares/{share.row.id}"
-    share_header = {"X-Share-Token": share.token}
-    assert client.get(path, headers={**admin, **share_header}).status_code == 200
-    assert client.get(path, headers={**demo_auth, **share_header}).status_code == 404
-
-    monkeypatch.setenv("BRIEFREADY_DEMO_ENABLED", "false")
+        token = issue_access_token(row, secret, 3600)
     assert client.get("/api/auth/demo").status_code == 404
-    assert client.get("/api/auth/me", headers=demo_auth).status_code == 401
     assert client.post("/api/auth/login", json=demo).status_code == 401
-    assert client.get("/api/auth/me", headers=admin).status_code == 200
+    assert client.get("/api/auth/me", headers=_bearer({"access_token": token})).status_code == 401
+    assert client.post("/api/projects", json={"raw_request": "Website"}).status_code == 401
+    assert _login(client, credentials["judge"])["account"]["role"] == "judge"
 
 
-def test_demo_refuses_to_publish_password_that_matches_a_private_account(invites, monkeypatch):
-    client, db, credentials, _ = invites
-    username = f"demo-{uuid4().hex}"
-    password = credentials["admin"]["password"]
-    monkeypatch.setenv("BRIEFREADY_DEMO_ENABLED", "true")
-    monkeypatch.setenv("BRIEFREADY_DEMO_USERNAME", username)
-    monkeypatch.setenv("BRIEFREADY_DEMO_PASSWORD", password)
-    with session_scope(db) as session:
-        session.add(UserRecord(username=username, password_hash=PASSWORDS.hash(password), role="demo", is_active=True))
-    assert client.get("/api/auth/demo").status_code == 404
+def test_invited_intake_uses_the_same_gate_when_the_public_trial_is_open(invites, monkeypatch):
+    client, _, credentials, _ = invites
+    monkeypatch.setenv("BRIEFREADY_PUBLIC_TRIAL_ENABLED", "true")
+    monkeypatch.delenv("BRIEFREADY_PUBLIC_TRIAL_SCREENING_USD_PER_CALL", raising=False)
+    owner = _bearer(_login(client, credentials["judge"]))
+
+    def choices(self, state, instructions, criteria, *, before_attempt, **_):
+        assert self.mode == "input_screening"
+        assert set(criteria) == {"yes", "no", "review"}
+        assert state["text_0"] == "Fictional request"
+        before_attempt()  # Invited calls do not require public budget configuration.
+        return {key: ChoiceAnswer(type="choice", choice="review", probabilities={"review": 1}) for key in instructions}
+
+    monkeypatch.setattr(DecisionsClassifier, "choices", choices)
+    response = client.post("/api/projects", headers=owner, json={"raw_request": "Fictional request"})
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "input_needs_review"

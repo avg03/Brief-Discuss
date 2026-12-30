@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -39,10 +40,13 @@ class UserRecord(Base):
 
 class ProjectRecord(Base):
     __tablename__ = "projects"
+    __table_args__ = (CheckConstraint("trial_expires_at IS NULL OR owner_account_id IS NULL",
+                                     name="ck_projects_trial_no_account"),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     owner_token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     owner_account_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    trial_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     status: Mapped[str] = mapped_column(String(40), default="draft", nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     draft_objective: Mapped[str | None] = mapped_column(Text)
@@ -54,6 +58,18 @@ class ProjectRecord(Base):
     secondary_stopped: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+class TrialBudgetRecord(Base):
+    __tablename__ = "public_trial_budget"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_public_trial_budget_singleton"),
+        CheckConstraint("charged_nanos >= 0", name="ck_public_trial_budget_nonnegative"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    charged_nanos: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    blocked: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
 
 class SourceRecord(Base):

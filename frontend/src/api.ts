@@ -1,6 +1,7 @@
-export type Access = { project_id: string; owner_token: string };
-export type Account = { id: string; username: string; role: "admin" | "judge" | "demo" };
+export type Access = { project_id: string; owner_token: string; guest?: true };
+export type Account = { id: string; username: string; role: "admin" | "judge" };
 export type LoginResult = { account: Account; access_token: string; expires_in: number };
+export type TrialStatus = { state: "disabled" | "open" | "budget_exhausted" | "unavailable"; retention_hours: number | null };
 export type Status = "confirmed" | "unclear" | "missing";
 export type Requirement = {
   id: string; text: string; status: Status; version: number;
@@ -104,12 +105,12 @@ export function needsReconciliation(error: unknown) {
 }
 
 export async function request<T>(
-  path: string, { method = "GET", body, headers = {}, file = false, signal }: {
-    method?: string; body?: object; headers?: Record<string, string>; file?: boolean; signal?: AbortSignal;
+  path: string, { method = "GET", body, headers = {}, file = false, signal, guest = false }: {
+    method?: string; body?: object; headers?: Record<string, string>; file?: boolean; signal?: AbortSignal; guest?: boolean;
   } = {},
 ): Promise<T> {
   const read = method === "GET" || method === "HEAD";
-  const protectedRequest = !["/api/auth/login", "/api/auth/demo", "/api/health"].includes(path);
+  const protectedRequest = !guest && !["/api/auth/login", "/api/auth/public-trial", "/api/health"].includes(path);
   const token = protectedRequest ? accountToken : null;
   const timeoutMs = read ? (file ? 45_000 : 10_000) : path.endsWith("/workflow/advance") ? 180_000 : 75_000;
   for (let attempt = 0; ; attempt++) {
@@ -172,7 +173,7 @@ async function fetchOnce<T>(path: string, method: string, body: object | undefin
 export function projectApi(access: Access) {
   const base = `/api/projects/${encodeURIComponent(access.project_id)}`;
   return <T,>(path: string, options: Parameters<typeof request>[1] = {}) => request<T>(base + path, {
-    ...options, headers: { "X-Project-Token": `Bearer ${access.owner_token}`, ...options.headers },
+    ...options, guest: access.guest, headers: { "X-Project-Token": `Bearer ${access.owner_token}`, ...options.headers },
   });
 }
 export function optional<T>(promise: Promise<T>): Promise<T | null> {

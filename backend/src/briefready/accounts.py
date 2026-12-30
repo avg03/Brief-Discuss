@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from briefready.auth import PASSWORDS, demo_enabled, matches_password, normalize_username, valid_username
+from briefready.auth import PASSWORDS, matches_password, normalize_username, valid_username
 from briefready.db import make_engine, session_scope
 from briefready.models import ProjectRecord, UserRecord
 
@@ -45,13 +45,8 @@ def seed_accounts(session: Session, *, if_configured: bool = False) -> int:
     configured = [(role, _account_username(role), _password_from_env(f"BRIEFREADY_{role.upper()}_PASSWORD"))
                   for role in ROLES if not if_configured or
                   any(os.getenv(f"BRIEFREADY_{role.upper()}_{key}") for key in ("USERNAME", "PASSWORD"))]
-    if demo_enabled():
-        demo_password = _password_from_env("BRIEFREADY_DEMO_PASSWORD")
-        if any(password == demo_password for _, _, password in configured):
-            raise AccountMaintenanceError("Use a dedicated password for the public demo account.")
-        configured.append(("demo", _account_username("demo"), demo_password))
     if len({username for _, username, _ in configured}) != len(configured):
-        raise AccountMaintenanceError("Admin, judge, and demo usernames must be different.")
+        raise AccountMaintenanceError("Admin and judge usernames must be different.")
     count = 0
     for role, username, password in configured:
         existing = _user_by_name(session, username)
@@ -77,9 +72,10 @@ def reset_password(session: Session, role: str) -> None:
     user = _user_by_name(session, username, lock=True)
     if user is None or user.role != role:
         raise AccountMaintenanceError("The selected account does not exist for this role.")
-    other_role = UserRecord.role != "demo" if role == "demo" else UserRecord.role == "demo"
-    if any(matches_password(password, value) for value in session.scalars(select(UserRecord.password_hash).where(other_role))):
-        raise AccountMaintenanceError("The public demo password must be different from private account passwords.")
+    if any(matches_password(password, value) for value in session.scalars(
+        select(UserRecord.password_hash).where(UserRecord.role == "demo")
+    )):
+        raise AccountMaintenanceError("Use a password that was never published for the old demo.")
     user.password_hash = PASSWORDS.hash(password)
 
 
@@ -90,6 +86,8 @@ def assign_legacy(session: Session, project_id: UUID) -> None:
     project = session.get(ProjectRecord, project_id, with_for_update=True)
     if project is None:
         raise AccountMaintenanceError("The legacy project was not found.")
+    if project.trial_expires_at is not None:
+        raise AccountMaintenanceError("Temporary trial projects cannot be assigned to an account.")
     if project.owner_account_id == admin.id:
         return
     if project.owner_account_id is not None:
@@ -103,7 +101,7 @@ def main() -> int:
     seed = commands.add_parser("seed")
     seed.add_argument("--if-configured", action="store_true")
     reset = commands.add_parser("reset-password")
-    reset.add_argument("--role", choices=(*ROLES, "demo"), required=True)
+    reset.add_argument("--role", choices=ROLES, required=True)
     assign = commands.add_parser("assign-legacy")
     assign.add_argument("project_id", type=UUID)
     args = parser.parse_args()

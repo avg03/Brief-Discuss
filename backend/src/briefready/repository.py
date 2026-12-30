@@ -1,6 +1,7 @@
 """Transactional business-data operations. Callers own the Session transaction."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -59,9 +60,10 @@ def _ordering_conflict(session: Session, project_id: UUID, topic: str, answer: s
     )
 
 
-def create_project(session: Session, owner_token_hash: str, *, owner_account_id: UUID | None = None) -> ProjectRecord:
+def create_project(session: Session, owner_token_hash: str, *, owner_account_id: UUID | None = None,
+                   trial_expires_at: datetime | None = None) -> ProjectRecord:
     project = ProjectRecord(status="draft", version=1, owner_token_hash=owner_token_hash,
-                            owner_account_id=owner_account_id)
+                            owner_account_id=owner_account_id, trial_expires_at=trial_expires_at)
     session.add(project)
     session.flush()
     return project

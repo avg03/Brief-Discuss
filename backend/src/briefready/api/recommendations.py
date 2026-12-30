@@ -8,9 +8,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from briefready.api.common import engine, hidden_access_error, owner_token
 from briefready.config import intelligence_upgrade_enabled
 from briefready.db import session_scope
+from briefready.input_screening import screen_input
 from briefready.recommendations import RecommendationBatch, record_recommendations
 from briefready.repository import ConflictError
-from briefready.security import ProjectAccessDenied
+from briefready.security import ProjectAccessDenied, require_project_owner
 
 router = APIRouter(prefix="/api/projects/{project_id}/recommendations", tags=["recommendations"])
 
@@ -22,7 +23,10 @@ def save_recommendations(project_id: UUID, batch: RecommendationBatch,
         raise HTTPException(status_code=404, detail="Recommendations are unavailable")
     try:
         with session_scope(engine()) as session:
-            return {"project_version": record_recommendations(session, project_id, owner_token(authorization), batch)}
+            token = owner_token(authorization)
+            require_project_owner(session, project_id, token)
+            screen_input("How should the accepted recommendations be worded?", *(choice.wording for choice in batch.choices))
+            return {"project_version": record_recommendations(session, project_id, token, batch)}
     except ProjectAccessDenied as exc:
         raise hidden_access_error() from exc
     except ConflictError as exc:

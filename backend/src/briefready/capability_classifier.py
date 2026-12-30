@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from time import perf_counter, sleep
 from typing import Literal
@@ -13,6 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from briefready.prompt_data import data_json
 from briefready.model_resilience import circuits, retry_delay
+from briefready.public_trial import trial_scope
 from briefready.workflow_metrics import log_provider_attempt, log_recovery, record_model_call, record_provider_attempt
 
 SCHEMA_VERSION = "1"
@@ -58,6 +60,8 @@ class DecisionsClassifier:
 
     @classmethod
     def from_env(cls, *, conversation: bool = False, voice_intent: bool = False):
+        if trial_scope.get() is not None:
+            return None
         if voice_intent:
             if os.getenv("BRIEFREADY_MAIN_VOICE_ROUTING_ENABLED", "true").strip().lower() not in {"1", "true"}:
                 return None
@@ -106,7 +110,8 @@ class DecisionsClassifier:
         return results
 
     def choices(self, state: dict, instructions: dict[str, str], criteria: dict[str, str], *,
-                attempts: int = 2, timeout: float = 4.0) -> dict[str, ChoiceAnswer]:
+                attempts: int = 2, timeout: float = 4.0,
+                before_attempt: Callable[[], None] | None = None) -> dict[str, ChoiceAnswer]:
         """Run one choice batch and validate the complete response against its request."""
         if not instructions:
             return {}
@@ -128,6 +133,8 @@ class DecisionsClassifier:
             for attempt in range(attempts):
                 if not circuits.allow(circuit_key):
                     raise httpx.TransportError("Microsoft Decisions circuit is open")
+                if before_attempt is not None:
+                    before_attempt()
                 record_provider_attempt()
                 started = perf_counter()
                 outcome = "unknown"

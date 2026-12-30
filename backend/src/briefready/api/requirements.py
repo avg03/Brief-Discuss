@@ -9,6 +9,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from briefready.api.common import engine, hidden_access_error, owner_token
+from briefready.client_input import ClientText
+from briefready.input_screening import screen_input
 from briefready.contracts import RequirementOrigin, RequirementStatus
 from briefready.db import session_scope
 from briefready.models import EvidenceRecord, RequirementRecord
@@ -40,7 +42,7 @@ class RequirementResponse(BaseModel):
 
 
 class ReviseRequirementRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=5000)
+    text: ClientText = Field(min_length=1, max_length=5000)
     status: RequirementStatus
     expected_version: int = Field(ge=1)
     confirm_as_client: bool = False
@@ -112,6 +114,7 @@ def update_requirement(
     try:
         with session_scope(engine()) as session:
             require_project_owner(session, project_id, token)
+            screen_input("How should this project requirement be worded?", request.text)
             requirement = revise_requirement(
                 session,
                 project_id,

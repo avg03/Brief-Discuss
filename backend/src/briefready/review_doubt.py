@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 
 from briefready.answer_facts import extract_answer_facts
 from briefready.conversation import _conversation_provider, _locked_project
+from briefready.client_input import ClientText
 from briefready.db import session_scope
+from briefready.input_screening import screen_input
 from briefready.errors import ModelConfigurationError, ModelOutputError, ModelUnavailableError
 from briefready.config import intelligence_upgrade_enabled
 from briefready.decision_coverage import catalog_coverage, refresh_recorded_decisions
@@ -49,8 +51,8 @@ class ReviewDoubtInput(BaseModel):
 
 
 class ReviewDoubtAnswer(ReviewDoubtInput):
-    raw_text: str = Field(min_length=1, max_length=3000, pattern=r"\S")
-    recognized_text: str | None = Field(default=None, min_length=1, max_length=3000, pattern=r"\S")
+    raw_text: ClientText = Field(min_length=1, max_length=3000)
+    recognized_text: ClientText | None = Field(default=None, min_length=1, max_length=3000)
 
 
 class ReviewDoubt(BaseModel):
@@ -624,6 +626,7 @@ def answer_review_doubt(engine: Engine, project_id: UUID, doubt_id: UUID, token:
                 or active_stage is None):
             raise ConflictError("The review question is no longer available")
         stage = doubt.get("stage") or active_stage
+        screen_input(doubt["prompt"], request.raw_text, request.recognized_text)
         answer = add_source(session, project_id, request.raw_text, kind="review_doubt",
                             recognized_text=request.recognized_text)
         row = session.get(WorkflowDoubtRecord, doubt_id)

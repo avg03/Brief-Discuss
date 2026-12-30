@@ -13,6 +13,7 @@ from briefready.db import session_scope
 from briefready.models import DecisionRecord, ProjectRecord, QuestionRecord, RequirementRecord, ScopeEventRecord, WorkflowDoubtRecord
 from briefready.primary_selection import business_context_profile
 from briefready.primary_state import reconciled_slots
+from briefready.public_trial import trial_scope
 from briefready.repository import ConflictError, NotFoundError
 from briefready.scope_dependencies import affected_scope, capability_dependencies
 from briefready.scope_events import requirement_keys
@@ -92,7 +93,7 @@ def _memory_limit(setting: str, default: int, upper: int) -> int:
 
 def project_memory(engine: Engine, project_id: UUID, revision: int) -> ProjectMemory:
     """Read through the cache for a revision already authorized by the caller."""
-    url = os.getenv("BRIEFREADY_WORKING_MEMORY_URL", "").strip()
+    url = "" if trial_scope.get() is not None else os.getenv("BRIEFREADY_WORKING_MEMORY_URL", "").strip()
     client = None
     limit = _memory_limit("BRIEFREADY_MEMORY_FACT_LIMIT", 32, 64)
     key = f"briefready:scope:v1:{project_id}:{limit}"

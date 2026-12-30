@@ -5,19 +5,22 @@ from typing import Annotated
 from uuid import UUID
 from briefready.workflow_metrics import logger, measure_stage
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from psycopg import Error as PsycopgError
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from briefready.api.common import engine, hidden_access_error, owner_token
-from briefready.api.auth import Account, require_account
+from briefready.api.auth import Account, workspace_account
 from briefready.checkpoint import postgres_workflow
+from briefready.client_input import ClientText
 from briefready.contracts import ConversationDoubtProof, SpokenAnswer
 from briefready.db import session_scope
 from briefready.errors import AnswerInterpretationPending, ModelUnavailableError
+from briefready.input_screening import INTAKE_QUESTION, screen_input
 from briefready.models import QuestionRecord, SourceRecord
+from briefready.public_trial import budget_exhausted, screening_charge_nanos, trial_has_headroom, trial_settings
 from briefready.api.questions import QuestionResponse, _response as question_response
 from briefready.repository import ConflictError, NotFoundError
 from briefready.security import ProjectAccessDenied, require_project_owner
@@ -29,8 +32,8 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
 class CreateProjectRequest(BaseModel):
-    raw_request: str = Field(min_length=1, max_length=30000)
-    recognized_text: str | None = Field(default=None, min_length=1, max_length=30000, pattern=r"\S")
+    raw_request: ClientText = Field(min_length=1, max_length=30000)
+    recognized_text: ClientText | None = Field(default=None, min_length=1, max_length=30000)
 
 
 class CreateProjectResponse(BaseModel):
@@ -62,7 +65,7 @@ class ProjectStatusResponse(BaseModel):
 
 
 class SubmitAnswerRequest(BaseModel):
-    raw_text: str = Field(min_length=1, max_length=30000)
+    raw_text: ClientText = Field(min_length=1, max_length=30000)
     expected_project_version: int = Field(ge=1)
     voice: SpokenAnswer | None = None
     conversation_doubt: ConversationDoubtProof | None = None
@@ -81,15 +84,23 @@ class AdvanceWorkflowRequest(BaseModel):
 
 
 @router.post("", response_model=CreateProjectResponse, status_code=status.HTTP_201_CREATED)
-def create_project(request: CreateProjectRequest, account: Annotated[Account, Depends(require_account)]) -> CreateProjectResponse:
+def create_project(request: CreateProjectRequest, response: Response,
+                   account: Annotated[Account | None, Depends(workspace_account)]) -> CreateProjectResponse:
     try:
-        created = ProjectService(engine()).create_user_project(
-            request.raw_request, recognized_text=request.recognized_text, owner_account_id=account.id,
+        db = engine()
+        trial = trial_settings() if account is None else None
+        if trial is not None and not trial_has_headroom(db, trial, extra_nanos=screening_charge_nanos()):
+            raise budget_exhausted()
+        screen_input(INTAKE_QUESTION, request.raw_request, request.recognized_text, guest_engine=db if account is None else None)
+        created = ProjectService(db).create_user_project(
+            request.raw_request, recognized_text=request.recognized_text,
+            owner_account_id=account.id if account else None, trial=trial,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="Project database is unavailable") from exc
+    response.headers["Cache-Control"] = "private, no-store"
     return CreateProjectResponse(
         project_id=created.project_id,
         source_id=created.source_id,
@@ -213,6 +224,10 @@ def answer_question(
     try:
         with session_scope(engine()) as session:
             require_project_owner(session, project_id, token)
+            question = session.get(QuestionRecord, question_id)
+            if question is None or question.project_id != project_id:
+                raise NotFoundError("Question not found in project")
+        screen_input(question.prompt, request.raw_text, request.voice.recognized_text if request.voice else None)
         with measure_stage("answer_reconciliation", project_id):
             result = ProjectService(engine()).submit_project_answer(
                 project_id,
