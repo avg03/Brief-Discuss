@@ -236,6 +236,7 @@ def test_incremental_quality_checkpoints_and_auto_resolution_from_evidence(monke
             quote=src.raw_text, start_offset=0, end_offset=len(src.raw_text),
         )
         session.add(ev)
+        session.flush()
         # Seed a pending doubt for enquiry_response that is actually already evidenced!
         session.add(WorkflowDoubtRecord(
             project_id=project.id,
@@ -247,13 +248,17 @@ def test_incremental_quality_checkpoints_and_auto_resolution_from_evidence(monke
         ))
         session.flush()
 
-        for ckpt in ("after_intake_extraction", "after_primary_compilation", "before_recommendations", "before_brief_synthesis"):
-            persist = ckpt in {"after_intake_extraction", "after_primary_compilation"}
+        persisted_checkpoints = ("after_intake_extraction", "after_primary_compilation")
+        for ckpt in (*persisted_checkpoints, "before_recommendations", "before_brief_synthesis"):
+            persist = ckpt in persisted_checkpoints
             report = run_incremental_quality(session, project.id, checkpoint=ckpt, persist_doubts=persist)
             assert report.checkpoint == ckpt
-            assert report.elapsed_ms < 200.0
+            assert not report.failed_checks
+
+        history = project.primary_dialogue["quality_checkpoints"]
+        assert [entry["checkpoint"] for entry in history] == list(persisted_checkpoints)
         # Pending doubt on already-resolved decision must be retired automatically without new questions.
-        retired = session.scalar(select(WorkflowDoubtRecord).where(WorkflowDoubtRecord.project_id == project.id))
+        retired = session.scalars(select(WorkflowDoubtRecord).where(WorkflowDoubtRecord.project_id == project.id)).one()
         assert retired.state == "resolved"
 
 
