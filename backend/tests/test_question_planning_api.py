@@ -63,6 +63,9 @@ def test_planning_api_limits_conversation_and_skips_to_draft(monkeypatch):
     assert len(expected_ids) == 1
     assert expected_ids == ["ordering_method"]
     assert all(question["planning"]["catalog_version"] == 4 for question in response.json())
+    listed = client.get(root + "/questions", headers=headers)
+    assert listed.status_code == 200
+    assert listed.json() == response.json()
     version = 2
     for question in response.json():
         answer_headers = {**headers, "Idempotency-Key": "answer-" + question["id"]}
@@ -72,6 +75,9 @@ def test_planning_api_limits_conversation_and_skips_to_draft(monkeypatch):
         retry = client.post(root + f"/questions/{question['id']}/answers", json=payload, headers=answer_headers)
         assert retry.json()["duplicate"] is True
         version += 1
+    after_answers = client.get(root + "/questions", headers=headers)
+    assert after_answers.status_code == 200
+    assert [question["state"] for question in after_answers.json()] == ["deferred"]
     resumed = client.get(root + "/questions/planning", headers=headers)
     assert resumed.status_code == 200
     assert not set(expected_ids).intersection(rule["id"] for rule in resumed.json()["selected"])

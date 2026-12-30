@@ -99,11 +99,11 @@ def list_questions(project_id: UUID, authorization: str | None = Header(default=
     try:
         with session_scope(engine()) as session:
             require_project_owner(session, project_id, token)
-            rows = session.scalars(
+            rows = list(session.scalars(
                 select(QuestionRecord)
                 .where(QuestionRecord.project_id == project_id)
                 .order_by(QuestionRecord.created_at, QuestionRecord.id)
-            )
+            ))
             open_ids = [row.id for row in rows if row.state == "open"]
             pending = {row.question_id: row for row in session.scalars(select(AnswerRecord).where(
                 AnswerRecord.project_id == project_id, AnswerRecord.question_id.in_(open_ids)))} if open_ids else {}
